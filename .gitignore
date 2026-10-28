@@ -10,3 +10,5 @@ frontend/dist/
 .vscode/
 playwright-report/
 test-results/
+
+.local/

@@ -58,8 +58,8 @@ services:
     volumes:
     - esdata:/usr/share/elasticsearch/data
     ports:
-    - 9200:9200
-    - 9300:9300
+    - 127.0.0.1:9200:9200
+    - 127.0.0.1:9300:9300
     networks:
     - ecom-network
     healthcheck:
@@ -78,7 +78,7 @@ services:
     - XPACK_SECURITY_ENABLED=false
     - SERVER_NAME=kibana
     ports:
-    - 5601:5601
+    - 127.0.0.1:5601:5601
     networks:
     - ecom-network
     depends_on:
@@ -118,9 +118,9 @@ services:
     - SPAN_STORAGE_TYPE=memory
     - MEMORY_MAX_TRACES=50000
     ports:
-    - 16686:16686
-    - 4317:4317
-    - 4318:4318
+    - 127.0.0.1:16686:16686
+    - 127.0.0.1:4317:4317
+    - 127.0.0.1:4318:4318
     healthcheck:
       test:
       - CMD
@@ -144,8 +144,10 @@ services:
       MANAGEMENT_TRACING_ENABLED: ${TRACING_ENABLED:-false}
       MANAGEMENT_HEALTH_READINESSSTATE_ENABLED: 'true'
       MANAGEMENT_ENDPOINT_HEALTH_PROBES_ENABLED: 'true'
+      INTERNAL_SERVICE_KEY: ${INTERNAL_SERVICE_KEY:?Run scripts/setup.ps1 first}
+      APP_SITE_URL: ${APP_SITE_URL:-http://localhost:3000}
     ports:
-    - 8761:8761
+    - 127.0.0.1:8761:8761
     networks:
     - ecom-network
     healthcheck:
@@ -177,6 +179,11 @@ services:
       MANAGEMENT_TRACING_ENABLED: ${TRACING_ENABLED:-false}
       MANAGEMENT_HEALTH_READINESSSTATE_ENABLED: 'true'
       MANAGEMENT_ENDPOINT_HEALTH_PROBES_ENABLED: 'true'
+      INTERNAL_SERVICE_KEY: ${INTERNAL_SERVICE_KEY:?Run scripts/setup.ps1 first}
+      APP_SITE_URL: ${APP_SITE_URL:-http://localhost:3000}
+      SECURITY_COOKIE_SECURE: ${COOKIE_SECURE:-false}
+      APP_SEED_ENABLED: ${DEMO_SEED_ENABLED:-false}
+      APP_SEED_ADMIN_PASSWORD: ${DEMO_ADMIN_PASSWORD:-}
     networks:
     - ecom-network
     healthcheck:
@@ -212,6 +219,9 @@ services:
       MANAGEMENT_TRACING_ENABLED: ${TRACING_ENABLED:-false}
       MANAGEMENT_HEALTH_READINESSSTATE_ENABLED: 'true'
       MANAGEMENT_ENDPOINT_HEALTH_PROBES_ENABLED: 'true'
+      INTERNAL_SERVICE_KEY: ${INTERNAL_SERVICE_KEY:?Run scripts/setup.ps1 first}
+      APP_SITE_URL: ${APP_SITE_URL:-http://localhost:3000}
+      APP_SEED_ENABLED: ${DEMO_SEED_ENABLED:-false}
     networks:
     - ecom-network
     healthcheck:
@@ -243,6 +253,8 @@ services:
       MANAGEMENT_TRACING_ENABLED: ${TRACING_ENABLED:-false}
       MANAGEMENT_HEALTH_READINESSSTATE_ENABLED: 'true'
       MANAGEMENT_ENDPOINT_HEALTH_PROBES_ENABLED: 'true'
+      INTERNAL_SERVICE_KEY: ${INTERNAL_SERVICE_KEY:?Run scripts/setup.ps1 first}
+      APP_SITE_URL: ${APP_SITE_URL:-http://localhost:3000}
     networks:
     - ecom-network
     healthcheck:
@@ -274,6 +286,8 @@ services:
       MANAGEMENT_TRACING_ENABLED: ${TRACING_ENABLED:-false}
       MANAGEMENT_HEALTH_READINESSSTATE_ENABLED: 'true'
       MANAGEMENT_ENDPOINT_HEALTH_PROBES_ENABLED: 'true'
+      INTERNAL_SERVICE_KEY: ${INTERNAL_SERVICE_KEY:?Run scripts/setup.ps1 first}
+      APP_SITE_URL: ${APP_SITE_URL:-http://localhost:3000}
     networks:
     - ecom-network
     healthcheck:
@@ -305,6 +319,10 @@ services:
       MANAGEMENT_TRACING_ENABLED: ${TRACING_ENABLED:-false}
       MANAGEMENT_HEALTH_READINESSSTATE_ENABLED: 'true'
       MANAGEMENT_ENDPOINT_HEALTH_PROBES_ENABLED: 'true'
+      INTERNAL_SERVICE_KEY: ${INTERNAL_SERVICE_KEY:?Run scripts/setup.ps1 first}
+      APP_SITE_URL: ${APP_SITE_URL:-http://localhost:3000}
+      STRIPE_SECRET_KEY: ${STRIPE_SECRET_KEY:-}
+      STRIPE_WEBHOOK_SECRET: ${STRIPE_WEBHOOK_SECRET:-}
     networks:
     - ecom-network
     healthcheck:
@@ -331,6 +349,8 @@ services:
       MANAGEMENT_TRACING_ENABLED: ${TRACING_ENABLED:-false}
       MANAGEMENT_HEALTH_READINESSSTATE_ENABLED: 'true'
       MANAGEMENT_ENDPOINT_HEALTH_PROBES_ENABLED: 'true'
+      INTERNAL_SERVICE_KEY: ${INTERNAL_SERVICE_KEY:?Run scripts/setup.ps1 first}
+      APP_SITE_URL: ${APP_SITE_URL:-http://localhost:3000}
     ports:
     - 8080:8080
     networks:
@@ -363,6 +383,8 @@ services:
       SPRING_DATASOURCE_PASSWORD: ${POSTGRES_PASSWORD}
       SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/cart_db
       SPRING_DATASOURCE_USERNAME: ${POSTGRES_USER}
+      INTERNAL_SERVICE_KEY: ${INTERNAL_SERVICE_KEY:?Run scripts/setup.ps1 first}
+      APP_SITE_URL: ${APP_SITE_URL:-http://localhost:3000}
     healthcheck:
       interval: 15s
       retries: 10
@@ -384,6 +406,31 @@ services:
         condition: service_healthy
     networks:
     - ecom-network
+  prometheus:
+    image: prom/prometheus:v3.2.1
+    profiles:
+    - observability
+    volumes:
+    - ./observability/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+    secrets:
+    - metrics_key
+    ports:
+    - 127.0.0.1:9090:9090
+    networks:
+    - ecom-network
+  grafana:
+    image: grafana/grafana:11.6.0
+    profiles:
+    - observability
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:?Run scripts/setup.ps1}
+    volumes:
+    - ./observability/grafana/provisioning:/etc/grafana/provisioning:ro
+    - ./observability/grafana/dashboards:/var/lib/grafana/dashboards:ro
+    ports:
+    - 127.0.0.1:3001:3000
+    networks:
+    - ecom-network
 volumes:
   pgdata: null
   redis-data: null
@@ -391,3 +438,6 @@ volumes:
 networks:
   ecom-network:
     driver: bridge
+secrets:
+  metrics_key:
+    file: ./.local/metrics.key
