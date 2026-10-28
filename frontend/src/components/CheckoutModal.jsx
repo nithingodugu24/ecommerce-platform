@@ -101,7 +101,7 @@ export default function CheckoutModal({ onClose, onOrderPlaced, onRequireAuth })
           )}
 
           {error && (
-            <div className="bg-red-50 border border-red-200 text-red-700 p-3 rounded-lg text-xs flex items-center gap-2">
+            <div role="alert" className="bg-red-50 border border-red-200 text-red-700 p-3 rounded-lg text-xs flex items-center gap-2">
               <AlertCircle size={16} />
               <span>{error}</span>
             </div>

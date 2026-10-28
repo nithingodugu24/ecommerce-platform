@@ -26,7 +26,7 @@ export default function Navbar({
   return (
     <nav className="bg-slate-900 text-white sticky top-0 z-40 shadow border-b border-slate-800">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        <div className="flex items-center justify-between h-16 gap-4">
+        <div className="flex flex-wrap md:flex-nowrap items-center justify-between min-h-16 gap-2 py-2">
           {/* Logo */}
           <div
             className="flex items-center gap-2.5 cursor-pointer select-none"
@@ -46,7 +46,7 @@ export default function Navbar({
           </div>
 
           {/* Search Bar */}
-          <form onSubmit={handleSearchSubmit} className="flex-1 max-w-xl relative">
+          <form onSubmit={handleSearchSubmit} className="order-3 md:order-none w-full md:w-auto md:flex-1 max-w-xl relative">
             <div className="relative">
               <input
                 type="text"
@@ -66,7 +66,7 @@ export default function Navbar({
           </form>
 
           {/* Right Navigation & Actions */}
-          <div className="flex items-center gap-4">
+          <div className="flex items-center gap-1 sm:gap-4 shrink-0">
             {/* Backend Status Indicator (Port 8080) */}
             <button
               onClick={() => setUseMock(!useMock)}
@@ -95,7 +95,7 @@ export default function Navbar({
                   className="flex items-center gap-1.5 text-gray-200 hover:text-white text-sm py-1.5 px-2.5 rounded-lg hover:bg-slate-800 transition"
                 >
                   <User size={17} className="text-indigo-400" />
-                  <span className="max-w-[110px] truncate text-xs font-medium">{user?.email?.split('@')[0]}</span>
+                  <span className="max-w-[65px] sm:max-w-[110px] truncate text-xs font-medium">{user?.email?.split('@')[0]}</span>
                   <ChevronDown size={14} />
                 </button>
 
@@ -180,12 +180,12 @@ export default function Navbar({
               title="Open Admin Console (Product & Inventory Management)"
             >
               <ShieldCheck size={14} />
-              <span>Admin</span>
+              <span className="hidden sm:inline">Admin</span>
             </button>
 
             {/* Cart Button */}
             <button
-              onClick={() => setIsCartOpen(true)}
+              aria-label="Open cart" onClick={() => setIsCartOpen(true)}
               className="flex items-center gap-2 text-gray-200 hover:text-white relative text-xs font-medium py-1.5 px-3 rounded-lg hover:bg-slate-800 transition"
             >
               <div className="relative">

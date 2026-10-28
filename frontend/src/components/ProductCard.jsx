@@ -52,7 +52,7 @@ export default function ProductCard({ product, onSelect }) {
             {product.description || 'Quality tested genuine product with manufacturer warranty.'}
           </p>
 
-          
+
         </div>
 
         {/* Pricing and CTA */}
@@ -62,9 +62,9 @@ export default function ProductCard({ product, onSelect }) {
               <span className="text-base font-bold text-gray-900">
                 {formattedPrice}
               </span>
-              
+
             </div>
-            
+
           </div>
 
           <button

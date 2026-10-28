@@ -117,8 +117,8 @@ export default function ProductDetailModal({ product, onClose, onBuyNow }) {
             <div className="mt-4 pb-4 border-b border-gray-100">
               <div className="flex items-baseline gap-3">
                 <span className="text-2xl font-bold text-gray-900">{formattedPrice}</span>
-                
-                
+
+
               </div>
               <p className="text-xs text-gray-500 mt-1">Inclusive of all taxes</p>
             </div>
