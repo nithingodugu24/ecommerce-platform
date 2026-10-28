@@ -18,6 +18,7 @@ import org.springframework.web.bind.annotation.*;
 public class AuthController {
 
     private final JwtUtil jwtUtil;
+    @org.springframework.beans.factory.annotation.Value("${security.cookie-secure:false}") private boolean cookieSecure;
     private final AuthService authService;
 
     @PostMapping("/register")
@@ -37,7 +38,7 @@ public class AuthController {
                 "refresh_token", authTokens.refreshToken()
         )
                 .httpOnly(true)
-                .secure(true)
+                .secure(cookieSecure)
                 .sameSite("Strict")
                 .path("/auth")
                 .maxAge(jwtUtil.getRefreshExpiration())
@@ -68,7 +69,7 @@ public class AuthController {
                         "refresh_token", authTokens.refreshToken()
                 )
                 .httpOnly(true)
-                .secure(true)
+                .secure(cookieSecure)
                 .sameSite("Strict")
                 .path("/auth")
                 .maxAge(jwtUtil.getRefreshExpiration())
@@ -97,7 +98,7 @@ public class AuthController {
                 "refresh_token", ""
         )
                 .httpOnly(true)
-                .secure(true)
+                .secure(cookieSecure)
                 .sameSite("Strict")
                 .path("/auth")
                 .maxAge(0)

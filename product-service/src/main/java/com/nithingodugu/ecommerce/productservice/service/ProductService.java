@@ -18,6 +18,7 @@ public interface ProductService {
     ProductResponseDto getProductById(String productId);
 
     PageResponse<ProductResponseDto> getProducts(Pageable pageable);
+    PageResponse<ProductResponseDto> findPublic(String category,String name,Pageable pageable);
 
     PageResponse<ProductResponseDto> getProductsByName(String name, Pageable pageable);
 

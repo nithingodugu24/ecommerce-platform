@@ -60,7 +60,7 @@ public class GlobalExceptionHandler {
                 .toList();
 
         ApiError error = ApiError.builder()
-                .status(HttpStatus.NOT_FOUND.value())
+                .status(HttpStatus.BAD_REQUEST.value())
                 .message("Fill all the fields")
                 .timestamp(Instant.now())
                 .errors(errors)
@@ -70,13 +70,24 @@ public class GlobalExceptionHandler {
         return ResponseEntity.status(error.getStatus()).body(error);
     }
 
+    @ExceptionHandler({IllegalArgumentException.class})
+    public ResponseEntity<?> badRequest(Exception ex) {
+        return ResponseEntity.badRequest().body(java.util.Map.of("status", 400, "message", "Invalid request"));
+    }
+    @ExceptionHandler({IllegalStateException.class, org.springframework.dao.OptimisticLockingFailureException.class})
+    public ResponseEntity<?> conflict(Exception ex) {
+        return ResponseEntity.status(409).body(java.util.Map.of("status", 409, "message", "Request conflicts with the current state"));
+    }
+
+    @ExceptionHandler(org.springframework.security.access.AccessDeniedException.class)
+    public ResponseEntity<?> forbidden(Exception ex){return ResponseEntity.status(403).body(java.util.Map.of("status",403,"message","Access denied"));}
     @ExceptionHandler(Exception.class)
     public ResponseEntity<ApiError> handleGenericError(Exception ex){
 
         log.error(ex.toString());
         ApiError error = ApiError.builder()
                 .status(HttpStatus.INTERNAL_SERVER_ERROR.value())
-                .message(ex.getMessage())
+                .message("Unexpected service error")
                 .timestamp(Instant.now())
                 .build();
 

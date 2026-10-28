@@ -6,6 +6,7 @@ import org.springframework.cache.annotation.EnableCaching;
 import org.springframework.scheduling.annotation.EnableScheduling;
 import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
 
+@org.springframework.boot.persistence.autoconfigure.EntityScan("com.nithingodugu.ecommerce.productservice")
 @SpringBootApplication
 @EnableMethodSecurity
 @EnableCaching

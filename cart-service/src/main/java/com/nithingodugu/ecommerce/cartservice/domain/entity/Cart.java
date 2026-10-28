@@ -14,6 +14,8 @@ import java.util.List;
 @Getter
 @Setter
 public class Cart {
+    @Version
+    private Long version;
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)

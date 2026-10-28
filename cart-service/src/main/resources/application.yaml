@@ -1,26 +1,35 @@
 server:
   port: ${SERVER_PORT:8005}
-
 spring:
   application:
     name: cart-service
-
   datasource:
     url: ${SPRING_DATASOURCE_URL}
     username: ${SPRING_DATASOURCE_USERNAME}
     password: ${SPRING_DATASOURCE_PASSWORD}
-
   jpa:
     hibernate:
-      ddl-auto: update
+      ddl-auto: validate
     show-sql: false
     properties:
       hibernate:
         format_sql: true
-
+  sql:
+    init:
+      mode: never
 eureka:
   client:
     fetch-registry: true
     service-url:
-      defaultZone: http://${EUREKA_SERVICE_URL}/eureka
+      defaultZone: http://${EUREKA_SERVICE_URL:localhost:8761}/eureka
+spring.cloud.openfeign.client.config.default.connectTimeout: 3000
+spring.cloud.openfeign.client.config.default.readTimeout: 5000
+security.internal-key: ${INTERNAL_SERVICE_KEY}
 
+management.endpoints.web.exposure.include: health,prometheus
+
+management.endpoint.health.probes.enabled: true
+
+spring.jpa.open-in-view: false
+
+management.otlp.metrics.export.enabled: false

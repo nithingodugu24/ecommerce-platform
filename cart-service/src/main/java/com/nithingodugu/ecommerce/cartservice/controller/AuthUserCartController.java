@@ -29,7 +29,7 @@ public class AuthUserCartController {
     @PostMapping()
     public CartResponse addToCart(
             @AuthenticationPrincipal String userId,
-            @RequestBody AddToCartRequest request
+            @jakarta.validation.Valid @RequestBody AddToCartRequest request
 
             ){
         return cartService.addToCart(userId, request);
@@ -39,7 +39,7 @@ public class AuthUserCartController {
     public CartResponse updateItemQuantity(
             @AuthenticationPrincipal String userId,
             @PathVariable String productId,
-            @RequestBody UpdateCartItemRequest request
+            @jakarta.validation.Valid @RequestBody UpdateCartItemRequest request
     ) {
         return cartService.updateItemQuantity(userId, productId, request.quantity());
     }

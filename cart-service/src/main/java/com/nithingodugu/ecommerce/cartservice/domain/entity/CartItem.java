@@ -21,7 +21,7 @@ public class CartItem {
 
     private int quantity;
 
-    @Column(nullable = false)
+    @Column(nullable = false, precision=19, scale=2)
     private BigDecimal  priceSnapshot;
 
     @ManyToOne

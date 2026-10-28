@@ -20,9 +20,9 @@ public class ProductsController {
     private final ProductService productService;
 
     @GetMapping("")
-    public ResponseEntity<PageResponse<ProductResponseDto>> getProducts(Pageable pageable){
+    public ResponseEntity<PageResponse<ProductResponseDto>> getProducts(Pageable pageable, @org.springframework.web.bind.annotation.RequestParam(defaultValue="") String category){
 
-        PageResponse<ProductResponseDto> products = productService.getProducts(pageable);
+        PageResponse<ProductResponseDto> products = productService.findPublic(category,"",pageable);
 
         return ResponseEntity.ok(products);
     }
@@ -33,9 +33,9 @@ public class ProductsController {
     }
 
     @GetMapping("/search/{name}")
-    public ResponseEntity<PageResponse<ProductResponseDto>> getProductsByName(@PathVariable String name, Pageable pageable){
+    public ResponseEntity<PageResponse<ProductResponseDto>> getProductsByName(@PathVariable String name, Pageable pageable, @org.springframework.web.bind.annotation.RequestParam(defaultValue="") String category){
 
-        PageResponse<ProductResponseDto> products = productService.getProductsByName(name, pageable);
+        PageResponse<ProductResponseDto> products = productService.findPublic(category,name,pageable);
 
         return ResponseEntity.ok(products);
     }

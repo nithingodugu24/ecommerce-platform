@@ -29,8 +29,11 @@ public class SecurityConfig {
                         headerAuthenticationFilter,
                         UsernamePasswordAuthenticationFilter.class
                 )
+                .exceptionHandling(errors -> errors.authenticationEntryPoint((request,response,ex)->response.setStatus(401)))
                 .authorizeHttpRequests(auth -> auth
-                        .anyRequest().permitAll()
+                        .requestMatchers("/error","/actuator/health/**","/actuator/prometheus","/internal/**","/v3/api-docs/**","/swagger-ui/**","/swagger-ui.html").permitAll()
+                        .requestMatchers("/admin/**").hasRole("ADMIN")
+                        .anyRequest().authenticated()
                 );
         return http.build();
     }

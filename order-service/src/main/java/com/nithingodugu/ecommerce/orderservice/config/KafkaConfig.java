@@ -18,7 +18,7 @@ import org.springframework.stereotype.Component;
 import java.util.HashMap;
 import java.util.Map;
 
-@Component
+@org.springframework.context.annotation.Configuration
 public class KafkaConfig {
 
     @Value("${spring.kafka.bootstrap-servers}")
@@ -45,15 +45,21 @@ public class KafkaConfig {
         return new DefaultKafkaConsumerFactory<>(config);
     }
 
+    @Value("${spring.kafka.listener.auto-startup:true}") private boolean autoStartup;
     @Bean(name = "kafkaListenerContainerFactory")
     public ConcurrentKafkaListenerContainerFactory<String, String>
-    kafkaListenerContainerFactory(ConsumerFactory<String, String> consumerFactory) {
+    kafkaListenerContainerFactory(ConsumerFactory<String, String> consumerFactory, org.springframework.kafka.core.KafkaTemplate<String,String> template) {
 
         ConcurrentKafkaListenerContainerFactory<String, String> factory =
                 new ConcurrentKafkaListenerContainerFactory<>();
 
         factory.setConsumerFactory(consumerFactory);
-        factory.getContainerProperties().setAckMode(ContainerProperties.AckMode.MANUAL_IMMEDIATE);
+        factory.setAutoStartup(autoStartup);
+        var recoverer=new org.springframework.kafka.listener.DeadLetterPublishingRecoverer(template,
+          (record,ex)->new org.apache.kafka.common.TopicPartition(record.topic()+".DLT",-1));
+        factory.setCommonErrorHandler(new org.springframework.kafka.listener.DefaultErrorHandler(recoverer,
+          new org.springframework.util.backoff.FixedBackOff(1000L,3L)));
+        factory.getContainerProperties().setAckMode(ContainerProperties.AckMode.RECORD);
         factory.getContainerProperties().setObservationEnabled(true);
         factory.setRecordInterceptor(interceptor);
         return factory;

@@ -5,6 +5,7 @@ import org.springframework.boot.autoconfigure.SpringBootApplication;
 import org.springframework.cloud.openfeign.EnableFeignClients;
 import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
 
+@org.springframework.boot.persistence.autoconfigure.EntityScan("com.nithingodugu.ecommerce.cartservice")
 @SpringBootApplication
 @EnableFeignClients
 @EnableMethodSecurity

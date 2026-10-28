@@ -38,10 +38,12 @@ import static net.logstash.logback.argument.StructuredArguments.kv;
 public class CartServiceImpl implements CartService {
 
     private final CartRepository cartRepository;
-    private final ProductClient productClient;
-    private final OrderClient orderClient;
+    private final com.nithingodugu.ecommerce.cartservice.config.TransactionLocks locks;
+    private final RemoteOperations remote;
+
 
     @Override
+    @Transactional
     public CartResponse getCart(String userId) {
 
         Cart cart = cartRepository.findByUserId(userId)
@@ -53,6 +55,7 @@ public class CartServiceImpl implements CartService {
     @Override
     @Transactional
     public CartResponse addToCart(String userId, AddToCartRequest request) {
+        locks.lock("cart:"+userId);
         log.info("AddToCart request",
                 kv("userId", userId),
                 kv("itemsCount", request.items().size())
@@ -60,7 +63,7 @@ public class CartServiceImpl implements CartService {
 
         long startPricingRequest = System.currentTimeMillis();
 
-        ProductsPricingResponse pricing = getPricing(
+        ProductsPricingResponse pricing = remote.getPricing(
                 new ProductsPricingRequest(request.items().stream()
                         .map(item->
                                 new ProductPricingItem(
@@ -105,10 +108,11 @@ public class CartServiceImpl implements CartService {
                 item.setQuantity(incoming.quantity());
                 item.setPriceSnapshot(unitPrice);
                 cart.addItem(item);
+                existing.put(incoming.productId(),item);
             }
         }
 
-        Cart saved = cartRepository.save(cart);
+        Cart saved = cartRepository.save(touch(cart));
         log.info("Cart saved after addToCart",
                 kv("userId", userId),
                 kv("totalItems", saved.getItems().size()));
@@ -119,20 +123,16 @@ public class CartServiceImpl implements CartService {
     @Override
     @Transactional
     public CartResponse updateItemQuantity(String userId, String productId, int quantity) {
+        locks.lock("cart:"+userId);
 
         log.info("UpdateItemQuantity request",
                 kv("userId", userId),
                 kv("productId", productId),
                 kv("quantity", quantity));
 
-        Cart cart = requireCart(userId);
-
-        CartItem item = cart.getItems().stream()
-                .filter(i -> i.getProductId().equals(productId))
-                .findFirst()
-                .orElseThrow(() -> new ItemNotFoundException(
-                        "Product %s not found in cart".formatted(productId)));
-
+        if(quantity < 0 || quantity > 10000) throw new IllegalArgumentException("Invalid quantity");
+        Cart cart = cartRepository.findByUserId(userId).orElseGet(()->{var c=new Cart();c.setUserId(userId);return c;});
+        CartItem item = cart.getItems().stream().filter(i->i.getProductId().equals(productId)).findFirst().orElseGet(()->{var i=new CartItem();i.setProductId(productId);cart.addItem(i);return i;});
         if (quantity <= 0) {
             // remove the item from cart
             cart.getItems().remove(item);
@@ -140,21 +140,22 @@ public class CartServiceImpl implements CartService {
                     kv("userId", userId), kv("productId", productId));
         } else {
             // re-fetch the price and update
-            ProductsPricingResponse pricing = getPricing(
+            ProductsPricingResponse pricing = remote.getPricing(
                     new ProductsPricingRequest(List.of(new ProductPricingItem(productId, quantity)))
             );
             guardPricingStatus(pricing);
 
             item.setQuantity(quantity);
-            item.setPriceSnapshot(buildPriceMap(pricing).getOrDefault(productId, item.getPriceSnapshot()));
+            item.setPriceSnapshot(buildPriceMap(pricing).get(productId));
         }
 
-        return mapToResponse(cartRepository.save(cart));
+        return mapToResponse(cartRepository.save(touch(cart)));
     }
 
     @Override
     @Transactional
     public CartResponse removeItem(String userId, String productId) {
+        locks.lock("cart:"+userId);
 
         log.info("RemoveItem request",
                 kv("userId", userId),
@@ -173,17 +174,18 @@ public class CartServiceImpl implements CartService {
         log.info("Item removed from cart",
                 kv("userId", userId), kv("productId", productId));
 
-        return mapToResponse(cartRepository.save(cart));
+        return mapToResponse(cartRepository.save(touch(cart)));
     }
 
     @Override
     @Transactional
     public void clearCart(String userId) {
+        locks.lock("cart:"+userId);
         log.info("ClearCart request", kv("userId", userId));
 
         cartRepository.findByUserId(userId).ifPresent(cart -> {
             cart.getItems().clear();
-            cartRepository.save(cart);
+            cartRepository.save(touch(cart));
             log.info("Cart cleared", kv("userId", userId));
         });
     }
@@ -191,6 +193,7 @@ public class CartServiceImpl implements CartService {
     @Override
     @Transactional
     public OrderResponse checkout(String userId) {
+        locks.lock("cart:"+userId);
         log.info("Checkout request", kv("userId", userId));
 
         Cart cart = requireCart(userId);
@@ -205,10 +208,10 @@ public class CartServiceImpl implements CartService {
                                 i.getProductId(),
                                 i.getQuantity()
                         ))
-                        .toList()
+                        .toList(), "cart:"+cart.getId()+":"+cart.getVersion()
         );
 
-        OrderResponse orderResponse = createOrderClient(orderRequest);
+        OrderResponse orderResponse = remote.createOrderClient(orderRequest);
 
         log.info("Order created, clearing cart",
                 kv("userId", userId),
@@ -216,36 +219,9 @@ public class CartServiceImpl implements CartService {
 
         // Clear the cart
         cart.getItems().clear();
-        cartRepository.save(cart);
+        cartRepository.save(touch(cart));
 
         return orderResponse;
-    }
-
-    @CircuitBreaker(name = "orderService", fallbackMethod = "orderFallback")
-    public OrderResponse createOrderClient(CreateOrderRequest request) {
-        return orderClient.createOrder(request);
-    }
-
-    public OrderResponse orderFallback(CreateOrderRequest request, Exception ex) {
-        log.error("Order service failed", kv("error", ex));
-        throw new RuntimeException("Order service temporarily unavailable. Please try again.");
-    }
-
-    @CircuitBreaker(name = "productService", fallbackMethod = "productFallback")
-    public ProductsPricingResponse getPricing(ProductsPricingRequest request) {
-        return productClient.quote(request);
-    }
-
-    public ProductsPricingResponse productFallback(ProductsPricingRequest request, Exception ex) {
-        log.error("Product service failed",
-                kv("error", ex));
-
-        return new ProductsPricingResponse(
-                ProductsPricingStatus.FAILED,
-                "Product service unavailable",
-                List.of(),
-                null
-        );
     }
 
     private Map<String, BigDecimal> buildPriceMap(ProductsPricingResponse pricing) {
@@ -254,6 +230,11 @@ public class CartServiceImpl implements CartService {
                         ProductPriceDetail::productId,
                         ProductPriceDetail::unitPrice
                 ));
+    }
+
+    private Cart touch(Cart cart) {
+        cart.setUpdatedAt(java.time.LocalDateTime.now());
+        return cart;
     }
 
     private Cart requireCart(String userId) {

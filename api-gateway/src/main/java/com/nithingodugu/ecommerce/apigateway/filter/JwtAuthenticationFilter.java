@@ -20,9 +20,11 @@ import reactor.core.publisher.Mono;
 import java.util.List;
 
 @Component
-public class JwtAuthenticationFilter implements GlobalFilter {
+public class JwtAuthenticationFilter implements GlobalFilter, org.springframework.core.Ordered {
+    @Override public int getOrder(){ return -10; }
 
     private final JwtUtil jwtUtil;
+    @Value("${security.internal-key}") private String internalKey;
     private static final Logger log = LoggerFactory.getLogger(LoggingFilter.class);
 
 
@@ -41,6 +43,10 @@ public class JwtAuthenticationFilter implements GlobalFilter {
     @Override
     public Mono<Void> filter(ServerWebExchange exchange, GatewayFilterChain chain) {
 
+        exchange = exchange.mutate().request(exchange.getRequest().mutate().headers(headers->{
+            headers.remove("X-USER-ID");headers.remove("X-USER-ROLE");headers.remove("X-Internal-Key");
+            headers.set("X-Internal-Key",internalKey);
+        }).build()).build();
         String path = exchange.getRequest().getURI().getPath();
         String requestId = exchange.getRequest().getHeaders().getFirst("X-Request-ID");
 
@@ -57,7 +63,7 @@ public class JwtAuthenticationFilter implements GlobalFilter {
                 .getHeaders()
                 .getFirst(HttpHeaders.AUTHORIZATION);
 
-        if(authHeader == null || !authHeader.startsWith("Bearer")){
+        if(authHeader == null || !authHeader.startsWith("Bearer ")){
             exchange.getResponse().setStatusCode(HttpStatus.UNAUTHORIZED);
             return exchange.getResponse().setComplete();
         }

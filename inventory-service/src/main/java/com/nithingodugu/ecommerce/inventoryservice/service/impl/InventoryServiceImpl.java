@@ -1,276 +1,104 @@
 package com.nithingodugu.ecommerce.inventoryservice.service.impl;
-
-import com.nithingodugu.ecommerce.common.contract.inventory.InventoryReservationItem;
-import com.nithingodugu.ecommerce.common.contract.inventory.InventoryReservationRequest;
-import com.nithingodugu.ecommerce.common.contract.inventory.InventoryReservationResponse;
-import com.nithingodugu.ecommerce.common.contract.inventory.InventoryReservationResult;
-import com.nithingodugu.ecommerce.common.event.OrderCancelledEvent;
-import com.nithingodugu.ecommerce.common.event.ProductCreatedEvent;
-import com.nithingodugu.ecommerce.common.event.ProductDeletedEvent;
-import com.nithingodugu.ecommerce.inventoryservice.domain.entity.Inventory;
-import com.nithingodugu.ecommerce.inventoryservice.domain.entity.InventoryReservation;
-import com.nithingodugu.ecommerce.inventoryservice.domain.entity.ReservationItem;
-import com.nithingodugu.ecommerce.inventoryservice.domain.enums.InventoryStatus;
-import com.nithingodugu.ecommerce.inventoryservice.domain.enums.ReservationStatus;
-import com.nithingodugu.ecommerce.inventoryservice.dto.InventoryResponseDto;
-import com.nithingodugu.ecommerce.inventoryservice.dto.InventoryUpdateRequestDto;
-import com.nithingodugu.ecommerce.inventoryservice.exceptions.*;
-import com.nithingodugu.ecommerce.inventoryservice.repository.InventoryRepository;
-import com.nithingodugu.ecommerce.inventoryservice.repository.InventoryReservationRepository;
+import com.nithingodugu.ecommerce.common.contract.inventory.*;
+import com.nithingodugu.ecommerce.common.event.*;
+import com.nithingodugu.ecommerce.inventoryservice.config.TransactionLocks;
+import com.nithingodugu.ecommerce.inventoryservice.domain.entity.*;
+import com.nithingodugu.ecommerce.inventoryservice.domain.enums.*;
+import com.nithingodugu.ecommerce.inventoryservice.dto.*;
+import com.nithingodugu.ecommerce.inventoryservice.repository.*;
 import com.nithingodugu.ecommerce.inventoryservice.service.InventoryService;
-import jakarta.transaction.Transactional;
-import lombok.RequiredArgsConstructor;
-import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
-
+import org.springframework.transaction.annotation.Transactional;
+import lombok.RequiredArgsConstructor;
 import java.time.LocalDateTime;
-import java.util.List;
-import java.util.Map;
-import java.util.UUID;
-import java.util.stream.Collectors;
-
-import static net.logstash.logback.argument.StructuredArguments.kv;
+import java.util.*;
 
 @Service
 @RequiredArgsConstructor
-@Slf4j
+@Transactional
 public class InventoryServiceImpl implements InventoryService {
+ private final InventoryRepository inventoryRepository;
+ private final InventoryReservationRepository inventoryReservationRepository;
+ private final TransactionLocks locks;
 
-    private final InventoryRepository inventoryRepository;
-    private final InventoryReservationRepository inventoryReservationRepository;
-
-    @Override
-    @Transactional
-    public InventoryReservationResponse reservation(InventoryReservationRequest request) {
-
-        log.info("Reservation attempt",
-                kv("orderId", request.orderId()));
-
-        InventoryReservation reservation = new InventoryReservation();
-
-        for (InventoryReservationItem item : request.items()) {
-
-            int updatedRows = inventoryRepository.reserveStock(
-                    item.productId(),
-                    item.quantity()
-            );
-
-            if (updatedRows == 0) {
-                log.warn("Reservation failed",
-                        kv("orderId", request.orderId()),
-                        kv("reason", "OUT_OF_STOCK_OR_NOT_FOUND"));
-                return new InventoryReservationResponse(
-                        InventoryReservationResult.OUT_OF_STOCK,
-                        "product out of stock or not found"
-                );
-            }
-
-            reservation.addItem(
-                    item.productId(),
-                    item.quantity()
-            );
-        }
-
-        reservation.setOrderId(request.orderId());
-        reservation.setStatus(ReservationStatus.RESERVED);
-        reservation.setExpiresAt(LocalDateTime.now().plusMinutes(30));
-
-        inventoryReservationRepository.save(reservation);
-
-        log.info("Reservation success",
-                kv("orderId", request.orderId()),
-                kv("reservationId", reservation.getId()));
-
-        return new InventoryReservationResponse(
-                InventoryReservationResult.SUCCESS,
-                "Reserved successfully"
-        );
-    }
-
-    @Override
-    @Transactional
-    public void handleProductCreated(ProductCreatedEvent event) {
-
-        log.info("Inventory create attempt",
-                kv("productId", event.getProductId()),
-                kv("quantity", event.getInitialQuantity()));
-
-        if (inventoryRepository.findByProductId(event.getProductId()).isPresent()){
-
-            log.warn("Inventory create failed",
-                    kv("productId", event.getProductId()),
-                    kv("reason", "DUPLICATE_PRODUCT"));
-            throw new DuplicateInventoryException(event.getProductId());
-        }
-
-        Inventory inventory = new Inventory();
-        inventory.setProductId(event.getProductId());
-        inventory.setAvailableQuantity(event.getInitialQuantity());
-        inventoryRepository.save(inventory);
-
-        log.info("Inventory created",
-                kv("productId", event.getProductId()),
-                kv("inventoryId", inventory.getId()));
-    }
-
-    @Override
-    @Transactional
-    public void handleProductDeleted(ProductDeletedEvent event) {
-
-        log.info("Inventory delete (mark inactive) attempt",
-                kv("productId", event.getProductId())
-        );
-
-        Inventory inventory = inventoryRepository
-                .findByProductId(event.getProductId())
-                .orElseThrow(() -> {
-                    log.warn("Inventory delete failed",
-                            kv("productId", event.getProductId()),
-                            kv("reason", "NOT_FOUND")
-                    );
-                    return new InventoryNotFoundException(event.getProductId());
-                });
-
-        if (inventory.getStatus() == InventoryStatus.INACTIVE) {
-            log.info("Inventory already inactive",
-                    kv("productId", event.getProductId())
-            );
-            return;
-        }
-
-        inventory.setStatus(InventoryStatus.INACTIVE);
-
-        log.info("Inventory marked inactive",
-                kv("productId", event.getProductId())
-        );
-    }
-
-    @Override
-    @Transactional
-    public void processOrderCancelled(OrderCancelledEvent event) {
-
-        log.info("Order cancel processing",
-                kv("orderId", event.getOrderId())
-        );
-
-        InventoryReservation reservation = inventoryReservationRepository
-                .findByOrderId(event.getOrderId())
-                .orElseThrow(() -> {
-                    log.warn("Order cancel failed",
-                            kv("orderId", event.getOrderId()),
-                            kv("reason", "RESERVATION_NOT_FOUND")
-                    );
-                    return new ReservationNotFoundException(event.getOrderId());
-                });
-
-        if (reservation.getStatus() == ReservationStatus.RELEASED) {
-
-            log.warn("Duplicate release attempt",
-                    kv("orderId", event.getOrderId())
-            );
-
-            throw new DuplicateReleaseException(event.getOrderId());
-        }
-
-        List<String> productIds = reservation.getItems().stream()
-                .map(ReservationItem::getProductId)
-                .toList();
-
-        Map<String, Inventory> inventoryMap = inventoryRepository
-                .findAllByProductIdIn(productIds)
-                .stream()
-                .collect(Collectors.toMap(Inventory::getProductId, i -> i));
-
-        for (ReservationItem item : reservation.getItems()) {
-
-            Inventory inventory = inventoryMap.get(item.getProductId());
-
-            if (inventory == null) {
-                log.error("Inventory missing during release",
-                        kv("productId", item.getProductId()),
-                        kv("orderId", event.getOrderId())
-                );
-                continue;
-            }
-
-            int updated = inventoryRepository.releaseStock(
-                    item.getProductId(),
-                    item.getQuantity()
-            );
-
-            if (updated == 0) {
-                log.error("Stock release failed",
-                        kv("productId", item.getProductId()),
-                        kv("quantity", item.getQuantity()),
-                        kv("orderId", event.getOrderId()),
-                        kv("reason", "INSUFFICIENT_RESERVED")
-                );
-            }
-        }
-
-        reservation.setStatus(ReservationStatus.RELEASED);
-        inventoryReservationRepository.save(reservation);
-
-        log.info("Order cancel processed",
-                kv("orderId", event.getOrderId())
-        );
-    }
-
-    @Override
-    public InventoryResponseDto getInventory(String productId) {
-
-        log.debug("Get inventory",
-                kv("productId", productId)
-        );
-
-        Inventory inventory = inventoryRepository
-                .findByProductId(productId)
-                .orElseThrow(() -> {
-                    log.warn("Inventory fetch failed",
-                            kv("productId", productId),
-                            kv("reason", "NOT_FOUND")
-                    );
-                    return new InventoryNotFoundException(productId);
-                });
-
-        return mapToResponse(inventory);
-    }
-
-    @Override
-    @Transactional
-    public InventoryResponseDto updateInventory(String productId, InventoryUpdateRequestDto request){
-
-        log.info("Update inventory attempt",
-                kv("productId", productId),
-                kv("newQuantity", request.availableQuantity())
-        );
-
-        Inventory inventory = inventoryRepository
-                .findByProductId(productId)
-                .orElseThrow(() -> {
-                    log.warn("Update inventory failed",
-                            kv("productId", productId),
-                            kv("reason", "NOT_FOUND")
-                    );
-                    return new InventoryNotFoundException(productId);
-                });
-
-        inventory.setAvailableQuantity(request.availableQuantity());
-
-        log.info("Inventory updated",
-                kv("productId", productId),
-                kv("availableQuantity", inventory.getAvailableQuantity())
-        );
-
-        return mapToResponse(inventory);
-    }
-
-    private InventoryResponseDto mapToResponse(Inventory inventory){
-        return new InventoryResponseDto(
-                inventory.getProductId(),
-                inventory.getAvailableQuantity(),
-                inventory.getReservedQuantity(),
-                inventory.getStatus()
-        );
-    }
+ public InventoryReservationResponse reservation(InventoryReservationRequest request) {
+  if (request.orderId() == null || request.orderId().isBlank() || request.items() == null || request.items().isEmpty() || request.items().size()>100)
+   throw new IllegalArgumentException("Invalid reservation");
+  var quantities = new TreeMap<String,Integer>();
+  for (var item : request.items()) {
+   if (item.productId()==null || item.productId().isBlank() || item.quantity()==null || item.quantity()<1 || item.quantity()>10000)
+    throw new IllegalArgumentException("Invalid reservation item");
+   quantities.merge(item.productId(),item.quantity(),Math::addExact);
+  }
+  locks.lock("reservation:"+request.orderId());
+  var previous=inventoryReservationRepository.findByOrderId(request.orderId());
+  if(previous.isPresent()) {
+   var existing=previous.get(); var stored=new TreeMap<String,Integer>();
+   existing.getItems().forEach(i->stored.put(i.getProductId(),i.getQuantity()));
+   if (!stored.equals(quantities)) throw new IllegalStateException("Reservation key reused for different items");
+   if(existing.getStatus()!=ReservationStatus.RESERVED && existing.getStatus()!=ReservationStatus.COMMITTED)
+    throw new IllegalStateException("Reservation is closed");
+   return new InventoryReservationResponse(InventoryReservationResult.SUCCESS,"Already reserved");
+  }
+  var reservation=new InventoryReservation();
+  for(var item:quantities.entrySet()) {
+   if(inventoryRepository.reserveStock(item.getKey(),item.getValue())!=1)
+    throw new IllegalStateException("Insufficient stock for "+item.getKey());
+   reservation.addItem(item.getKey(),item.getValue());
+  }
+  reservation.setOrderId(request.orderId()); reservation.setStatus(ReservationStatus.RESERVED);
+  reservation.setExpiresAt(LocalDateTime.now().plusMinutes(30));
+  inventoryReservationRepository.save(reservation);
+  return new InventoryReservationResponse(InventoryReservationResult.SUCCESS,"Reserved");
+ }
+ public void handleProductCreated(ProductCreatedEvent event) {
+  locks.lock("product:"+event.getProductId());
+  if(inventoryRepository.existsByProductId(event.getProductId())) return;
+  if(event.getInitialQuantity()<0) throw new IllegalArgumentException("Negative stock");
+  var inventory=new Inventory(); inventory.setProductId(event.getProductId());
+  inventory.setAvailableQuantity(event.getInitialQuantity()); inventoryRepository.save(inventory);
+ }
+ public void handleProductDeleted(ProductDeletedEvent event) {
+  locks.lock("product:"+event.getProductId());
+  inventoryRepository.findForUpdate(event.getProductId()).ifPresent(i->i.setStatus(InventoryStatus.INACTIVE));
+ }
+ public void processOrderCancelled(OrderCancelledEvent event) {
+  locks.lock("reservation:"+event.getOrderId());
+  var reservation=inventoryReservationRepository.findByOrderId(event.getOrderId()).orElse(null);
+  // Keep a tombstone so a delayed reserve cannot resurrect a cancelled order.
+  if(reservation==null) {
+   reservation=new InventoryReservation();reservation.setOrderId(event.getOrderId());
+   reservation.setExpiresAt(LocalDateTime.now());reservation.setStatus(ReservationStatus.RELEASED);
+   inventoryReservationRepository.save(reservation);return;
+  }
+  if(reservation.getStatus()==ReservationStatus.RELEASED || reservation.getStatus()==ReservationStatus.EXPIRED) return;
+  boolean sold=reservation.getStatus()==ReservationStatus.COMMITTED;
+  var items=new ArrayList<>(reservation.getItems());items.sort(Comparator.comparing(ReservationItem::getProductId));
+  for(var item:items) {
+   int updated=sold?inventoryRepository.returnSoldStock(item.getProductId(),item.getQuantity()):inventoryRepository.releaseStock(item.getProductId(),item.getQuantity());
+   if(updated!=1) throw new IllegalStateException("Stock release failed");
+  }
+  reservation.setStatus(ReservationStatus.RELEASED);
+ }
+ public void confirm(String orderId) {
+  locks.lock("reservation:"+orderId);
+  var reservation=inventoryReservationRepository.findByOrderId(orderId).orElseThrow();
+  if(reservation.getStatus()==ReservationStatus.COMMITTED) return;
+  if(reservation.getStatus()!=ReservationStatus.RESERVED) return; // cancellation wins over a delayed confirmation
+  var items=new ArrayList<>(reservation.getItems());items.sort(Comparator.comparing(ReservationItem::getProductId));
+  for(var item:items) if(inventoryRepository.consumeStock(item.getProductId(),item.getQuantity())!=1)
+   throw new IllegalStateException("Stock confirmation failed");
+  reservation.setStatus(ReservationStatus.COMMITTED);
+ }
+ public InventoryResponseDto getInventory(String productId) {
+  return response(inventoryRepository.findAnyByProductId(productId).orElseThrow());
+ }
+ public InventoryResponseDto updateInventory(String productId,InventoryUpdateRequestDto request) {
+  if(request.availableQuantity()==null || request.availableQuantity()<0) throw new IllegalArgumentException("Invalid stock");
+  var inventory=inventoryRepository.findForUpdate(productId).orElseThrow();
+  inventory.setAvailableQuantity(request.availableQuantity()); return response(inventory);
+ }
+ private InventoryResponseDto response(Inventory i) {
+  return new InventoryResponseDto(i.getProductId(),i.getAvailableQuantity(),i.getReservedQuantity(),i.getStatus());
+ }
 }

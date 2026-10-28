@@ -25,7 +25,7 @@ public class AdminProductsController {
     }
 
     @PutMapping("/{productId}")
-    public ProductResponseDto editProduct(@PathVariable String productId, EditProductRequestDto request){
+    public ProductResponseDto editProduct(@PathVariable String productId, @Valid @RequestBody EditProductRequestDto request){
         return productService.editProduct(productId, request);
     }
 

@@ -210,6 +210,7 @@ public class AuthServiceImpl implements AuthService {
         refreshTokenRepository.save(storedToken);
 
         User user = storedToken.getUser();
+        if (user.getStatus()!=UserStatus.ACTIVE) throw new BadCredentialsException("Account inactive");
 
         String newAccessToken = jwtUtil.generateAccessToken(
                 user.getId(),
@@ -273,6 +274,7 @@ public class AuthServiceImpl implements AuthService {
                     return new BadCredentialsException(INVALID_REFRESH_TOKEN_MSG);
                 });
 
+        if (!passwordEncoder.matches(tokenParts[1],token.getTokenHash())) throw new BadCredentialsException(INVALID_REFRESH_TOKEN_MSG);
         token.revoke();
         refreshTokenRepository.save(token);
 

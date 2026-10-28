@@ -1,41 +1,14 @@
 package com.nithingodugu.ecommerce.orderservice.scheduler;
-
-import com.nithingodugu.ecommerce.orderservice.domain.entity.Order;
-import com.nithingodugu.ecommerce.orderservice.domain.enums.OrderStatus;
-import com.nithingodugu.ecommerce.orderservice.repository.OrderRepository;
-import com.nithingodugu.ecommerce.orderservice.service.OrderService;
-import jakarta.transaction.Transactional;
-import lombok.RequiredArgsConstructor;
-import lombok.extern.slf4j.Slf4j;
-import org.springframework.scheduling.annotation.Scheduled;
-import org.springframework.stereotype.Component;
-
-import java.time.Instant;
-import java.time.temporal.ChronoUnit;
-import java.util.List;
-
-@Slf4j
-@Component
-@RequiredArgsConstructor
+@org.springframework.boot.autoconfigure.condition.ConditionalOnProperty(name="app.scheduling.enabled",havingValue="true",matchIfMissing=true)
+@org.springframework.stereotype.Component
+@lombok.RequiredArgsConstructor
 public class OrderExpiryScheduler {
-
-    private final OrderRepository orderRepository;
-    private final OrderService orderService;
-
-    @Scheduled(fixedDelay = 60_000)
-    public void cancelUnpaidOrders(){
-
-        Instant cutOff = Instant.now().minus(15, ChronoUnit.MINUTES);
-
-        List<Order> staleOrders = orderRepository
-                .findByOrderStatusAndCreatedAtBefore(OrderStatus.CREATED, cutOff);
-
-        for (Order order: staleOrders){
-            orderService.cancelOrder(order.getUserId(), order.getOrderId());
-        }
-
-    }
-
-
-
+ private final com.nithingodugu.ecommerce.orderservice.repository.OrderRepository repository;
+ private final com.nithingodugu.ecommerce.orderservice.service.OrderService service;
+ @org.springframework.scheduling.annotation.Scheduled(fixedDelay=60000)
+ public void expire(){
+  for(var state:java.util.List.of(com.nithingodugu.ecommerce.orderservice.domain.enums.OrderStatus.CREATED,com.nithingodugu.ecommerce.orderservice.domain.enums.OrderStatus.PENDING))
+   for(var order:repository.findByOrderStatusAndCreatedAtBefore(state,java.time.Instant.now().minusSeconds(1800)))
+    service.processPaymentFailedOrder(order.getOrderId());
+ }
 }

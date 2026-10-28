@@ -23,6 +23,8 @@ import java.time.LocalDateTime;
         }
 )
 public class Payment {
+    @Version
+    private Long version;
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -34,7 +36,7 @@ public class Payment {
     @Column(nullable = false, unique = true)
     private String orderId;
 
-    @Column(nullable = false)
+    @Column(nullable = false, precision=19, scale=2)
     private BigDecimal amount;
 
     @Enumerated(EnumType.STRING)
@@ -42,6 +44,14 @@ public class Payment {
     private PaymentStatus status;
 
     private String providerReference;
+    private String userId;
+    private String providerSession;
+    @Column(columnDefinition="text")
+    private String gatewayUrl;
+    private String refundId;
+    private int refundAttempt;
+    private boolean cancelRequested;
+
 
     private String errorCode;
 

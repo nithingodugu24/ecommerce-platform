@@ -11,9 +11,9 @@ public interface PaymentService {
 
     PaymentCreateResponse pay(String orderNumber, String userId);
 
-    void handleWebhook(PaymentWebhookRequest request);
+    void handleProviderWebhook(String body, String signature);
 
-    PaymentCreateResponse getPayment(String paymentId);
+    PaymentCreateResponse getPayment(String paymentId, String userId);
 
     void processRefund(OrderCancelledEvent event);
 

@@ -1,35 +1,31 @@
 server:
   port: ${SERVER_PORT:8004}
-
 spring:
   application:
     name: payment-service
-
   datasource:
     url: ${SPRING_DATASOURCE_URL}
     username: ${SPRING_DATASOURCE_USERNAME}
     password: ${SPRING_DATASOURCE_PASSWORD}
-
   jpa:
     hibernate:
-      ddl-auto: update
+      ddl-auto: validate
     show-sql: false
     properties:
       hibernate:
         format_sql: true
-
   kafka:
-    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS}
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
     consumer:
       group-id: payment-group
-
-
+  sql:
+    init:
+      mode: never
 eureka:
   client:
     fetch-registry: true
     service-url:
-      defaultZone: http://${EUREKA_SERVICE_URL}/eureka
-
+      defaultZone: http://${EUREKA_SERVICE_URL:localhost:8761}/eureka
 management:
   tracing:
     enabled: true
@@ -54,8 +50,7 @@ management:
     tracing:
       export:
         otlp:
-          endpoint: http://${JAEGER_SERVICE_URL}/v1/traces
-
+          endpoint: http://${JAEGER_SERVICE_URL:localhost:4318}/v1/traces
 resilience4j:
   circuitbreaker:
     instances:
@@ -63,3 +58,13 @@ resilience4j:
         slidingWindowSize: 10
         failureRateThreshold: 50
         waitDurationInOpenState: 10s
+security.internal-key: ${INTERNAL_SERVICE_KEY}
+
+management.endpoints.web.exposure.include: health,prometheus
+
+management.endpoint.health.probes.enabled: true
+
+spring.cloud.openfeign.client.config.default.connectTimeout: 3000
+spring.cloud.openfeign.client.config.default.readTimeout: 5000
+
+spring.jpa.open-in-view: false

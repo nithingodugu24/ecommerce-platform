@@ -70,7 +70,7 @@ public class ProductServiceImpl implements ProductService {
         Product product = Product.builder()
                 .productId(productId)
                 .name(request.name())
-                .description(request.description())
+                .description(request.description()).image(request.image())
                 .price(request.price())
                 .category(request.category())
                 .active(true)
@@ -135,6 +135,7 @@ public class ProductServiceImpl implements ProductService {
                     @CacheEvict(cacheNames = PRODUCT_SEARCH_CACHE, allEntries = true)
             }
     )
+    @Transactional
     public ProductResponseDto editProduct(String productId, EditProductRequestDto request) {
 
         log.info("Edit product attempt",
@@ -148,14 +149,21 @@ public class ProductServiceImpl implements ProductService {
                     return new ProductNotFoundException("Product not found");
                 });
 
+        if(!product.getActive() && Boolean.TRUE.equals(request.active())) throw new IllegalStateException("A deactivated product cannot be reactivated");
+        boolean deactivating=product.getActive() && Boolean.FALSE.equals(request.active());
         product.setName(request.name());
         product.setDescription(request.description());
+        product.setImage(request.image());
         product.setPrice(request.price());
         product.setCategory(request.category());
         product.setActive(request.active());
 
         product = productRepository.save(product);
 
+        if(deactivating) {
+            try {var event=new OutboxEvent();event.setEventId(UUID.randomUUID().toString());event.setAggregateId(productId);event.setTopic("product.deleted");event.setPayload(objectMapper.writeValueAsString(new com.nithingodugu.ecommerce.common.event.ProductDeletedEvent(productId)));event.setStatus(OutboxStatus.PENDING);outboxEventRepository.save(event);}
+            catch(JsonProcessingException ex){throw new IllegalStateException("Cannot save deletion event",ex);}
+        }
         log.info("Edit product success",
                 kv("productId", productId));
 
@@ -170,7 +178,7 @@ public class ProductServiceImpl implements ProductService {
         log.debug("Get product attempt",
                 kv("productId", productId));
 
-        Product product = productRepository.findByProductId(productId)
+        Product product = productRepository.findByProductId(productId).filter(Product::getActive)
                 .orElseThrow(() -> {
                     log.warn("Get product failed",
                             kv("reason", "PRODUCT_NOT_FOUND"),
@@ -192,6 +200,7 @@ public class ProductServiceImpl implements ProductService {
                     @CacheEvict(cacheNames = PRODUCT_SEARCH_CACHE, allEntries = true)
             }
     )
+    @Transactional
     public void deleteProduct(String productId) {
 
         log.info("Delete product attempt",
@@ -205,7 +214,14 @@ public class ProductServiceImpl implements ProductService {
                     return new ProductNotFoundException("product not found");
                 });
 
-        productRepository.delete(product);
+        if(!product.getActive()) return;
+        product.setActive(false);productRepository.save(product);
+        var event=new com.nithingodugu.ecommerce.common.event.ProductDeletedEvent(productId);
+        try {
+            var record=new OutboxEvent();record.setEventId(UUID.randomUUID().toString());record.setAggregateId(productId);
+            record.setTopic("product.deleted");record.setPayload(objectMapper.writeValueAsString(event));record.setStatus(OutboxStatus.PENDING);
+            outboxEventRepository.save(record);
+        } catch(JsonProcessingException ex){throw new IllegalStateException("Cannot save deletion event",ex);}
 
         log.info("Delete product success",
                 kv("productId", productId));
@@ -219,7 +235,7 @@ public class ProductServiceImpl implements ProductService {
                 kv("page", pageable.getPageNumber()),
                 kv("size", pageable.getPageSize()));
 
-        Page<Product> products = productRepository.findAll(pageable);
+        Page<Product> products = productRepository.findByActiveTrue(pageable);
 
         Page<ProductResponseDto> dtoPage = products.map(this::mapToResponse);
 
@@ -254,6 +270,8 @@ public class ProductServiceImpl implements ProductService {
 
     @Override
     public ProductsPricingResponse quote(ProductsPricingRequest request) {
+        if(request.items()==null || request.items().isEmpty() || request.items().size()>100) throw new IllegalArgumentException("Invalid pricing request");
+        for(var item:request.items()) if(item.productId()==null || item.productId().isBlank() || item.quantity()==null || item.quantity()<1 || item.quantity()>10000) throw new IllegalArgumentException("Invalid pricing item");
 
         log.info("Pricing quote attempt",
                 kv("itemsCount", request.items().size()));
@@ -262,7 +280,7 @@ public class ProductServiceImpl implements ProductService {
                 .collect(Collectors.toMap(
                         ProductPricingItem::productId,
                         ProductPricingItem::quantity,
-                        Integer::sum
+                        Math::addExact
                 ));
 
 
@@ -304,7 +322,7 @@ public class ProductServiceImpl implements ProductService {
 
             Integer qty = requestedQtyMap.get(product.getProductId());
 
-            BigDecimal lineTotal = BigDecimal.valueOf(product.getPrice())
+            BigDecimal lineTotal = product.getPrice()
                     .multiply(BigDecimal.valueOf(qty));
 
             total = total.add(lineTotal);
@@ -314,7 +332,7 @@ public class ProductServiceImpl implements ProductService {
                             product.getProductId(),
                             product.getName(),
                             qty,
-                            BigDecimal.valueOf(product.getPrice()),
+                            product.getPrice(),
                             lineTotal
                     )
             );
@@ -331,11 +349,18 @@ public class ProductServiceImpl implements ProductService {
 
     }
 
+    @Override
+    @Cacheable(cacheNames=PRODUCT_SEARCH_CACHE,key="#category + '_' + #name + '_' + #pageable")
+    public PageResponse<ProductResponseDto> findPublic(String category,String name,Pageable pageable) {
+        return new PageResponse<>(productRepository.findPublic(category,name,pageable).map(this::mapToResponse));
+    }
+
     private ProductResponseDto mapToResponse(Product product) {
         return new ProductResponseDto(
                 product.getProductId(),
                 product.getName(),
                 product.getDescription(),
+                product.getImage(),
                 product.getPrice(),
                 product.getCategory(),
                 product.getActive(),

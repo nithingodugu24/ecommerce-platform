@@ -15,6 +15,9 @@ import java.util.Set;
 
 public interface ProductRepository extends JpaRepository<Product, Long> {
 
+    @Query("select p from Product p where p.active=true and (:category='' or lower(p.category)=lower(:category)) and (:name='' or lower(p.name) like lower(concat('%',:name,'%')))")
+    Page<Product> findPublic(String category,String name,Pageable pageable);
+    Page<Product> findByActiveTrue(Pageable pageable);
     Optional<Product> findByProductId(String productId);
 
     Page<Product> findByNameContainingIgnoreCaseAndActiveTrue(String name, Pageable pageable);

@@ -19,4 +19,7 @@ ORDER BY o.createdAt ASC
 LIMIT 100
             """)
     List<OutboxEvent> findTop100PendingEvents(OutboxStatus status);
+
+    @org.springframework.data.jpa.repository.Query(value="select * from outbox_events where status in ('PENDING','PROCESSING') and (next_attempt_at is null or next_attempt_at<=now()) order by id limit 1 for update skip locked",nativeQuery=true)
+    java.util.Optional<OutboxEvent> claimNext();
 }

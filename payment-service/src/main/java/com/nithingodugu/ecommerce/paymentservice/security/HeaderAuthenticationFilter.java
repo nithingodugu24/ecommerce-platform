@@ -1,57 +1,20 @@
 package com.nithingodugu.ecommerce.paymentservice.security;
-
-import jakarta.servlet.FilterChain;
-import jakarta.servlet.ServletException;
-import jakarta.servlet.http.HttpServletRequest;
-import jakarta.servlet.http.HttpServletResponse;
-import lombok.extern.slf4j.Slf4j;
-import org.slf4j.MDC;
-import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
-import org.springframework.security.core.GrantedAuthority;
-import org.springframework.security.core.authority.SimpleGrantedAuthority;
-import org.springframework.security.core.context.SecurityContextHolder;
-import org.springframework.stereotype.Component;
-import org.springframework.web.filter.OncePerRequestFilter;
-
-import java.io.IOException;
-import java.util.List;
-
-@Slf4j
-@Component
-public class HeaderAuthenticationFilter extends OncePerRequestFilter {
-
-    @Override
-    protected void doFilterInternal(
-            HttpServletRequest request,
-            HttpServletResponse response,
-            FilterChain filterChain
-    )
-            throws ServletException, IOException {
-        String userId = request.getHeader("X-USER-ID");
-        String userRole = request.getHeader("X-USER-ROLE");
-
-        if (userId != null && userRole != null){
-            List<GrantedAuthority> authorities = List.of(
-                    new SimpleGrantedAuthority("ROLE_" + userRole)
-            );
-
-            UsernamePasswordAuthenticationToken auth =
-                    new UsernamePasswordAuthenticationToken(
-                            userId,
-                            null,
-                            authorities
-                    );
-
-            SecurityContextHolder.getContext().setAuthentication(auth);
-
-            MDC.put("userId", userId);
-            MDC.put("userRole", userRole);
-        }
-
-        filterChain.doFilter(request, response);
-
-        MDC.remove("userId");
-        MDC.remove("userRole");
-
-    }
+@org.springframework.stereotype.Component
+public class HeaderAuthenticationFilter extends org.springframework.web.filter.OncePerRequestFilter {
+ @org.springframework.beans.factory.annotation.Value("${security.internal-key}") private String internalKey;
+ @Override protected void doFilterInternal(jakarta.servlet.http.HttpServletRequest request,jakarta.servlet.http.HttpServletResponse response,jakarta.servlet.FilterChain chain) throws java.io.IOException,jakarta.servlet.ServletException {
+  String path=request.getRequestURI();
+  if(path.startsWith("/actuator/health") || path.equals("/payments/webhook")) {chain.doFilter(request,response);return;}
+  String supplied=request.getHeader("X-Internal-Key");
+  if(path.equals("/actuator/prometheus") && request.getHeader("Authorization")!=null && request.getHeader("Authorization").startsWith("Bearer ")) supplied=request.getHeader("Authorization").substring(7);
+  if(internalKey.isBlank() || supplied==null || !java.security.MessageDigest.isEqual(internalKey.getBytes(java.nio.charset.StandardCharsets.UTF_8),supplied.getBytes(java.nio.charset.StandardCharsets.UTF_8))){response.sendError(401);return;}
+  String id=request.getHeader("X-USER-ID"),role=request.getHeader("X-USER-ROLE");
+  if(id!=null && role!=null){
+   String principal;
+   try{principal=id;}catch(IllegalArgumentException ex){response.sendError(401);return;}
+   var auth=new org.springframework.security.authentication.UsernamePasswordAuthenticationToken(principal,null,java.util.List.of(new org.springframework.security.core.authority.SimpleGrantedAuthority("ROLE_"+role)));
+   org.springframework.security.core.context.SecurityContextHolder.getContext().setAuthentication(auth);
+  }
+  chain.doFilter(request,response);
+ }
 }

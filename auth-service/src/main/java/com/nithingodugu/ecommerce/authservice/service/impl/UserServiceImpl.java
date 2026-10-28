@@ -27,6 +27,7 @@ public class UserServiceImpl implements UserService {
 
     private final Mappers mappers;
     private final UserRepository userRepository;
+    private final com.nithingodugu.ecommerce.authservice.repository.RefreshTokenRepository refreshTokens;
     private final PasswordEncoder passwordEncoder;
 
     @Override
@@ -71,6 +72,7 @@ public class UserServiceImpl implements UserService {
 
         user.changePassword(passwordEncoder.encode(request.newPassword()));
         userRepository.save(user);
+        refreshTokens.revokeForUser(userId);
 
         log.info("Change Password success");
     }

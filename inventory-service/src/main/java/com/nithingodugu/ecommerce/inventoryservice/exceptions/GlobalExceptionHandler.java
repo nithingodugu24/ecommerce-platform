@@ -43,13 +43,22 @@ public class GlobalExceptionHandler {
     public ResponseEntity<ApiError> handleAuthorizationDeniedException(AuthorizationDeniedException ex){
 
         ApiError error = ApiError.builder()
-                .status(HttpStatus.UNAUTHORIZED.value())
+                .status(HttpStatus.FORBIDDEN.value())
                 .message(ex.getMessage())
                 .timestamp(Instant.now())
                 .build();
 
         return ResponseEntity.status(error.getStatus()).body(error);
 
+    }
+
+    @ExceptionHandler({IllegalArgumentException.class, org.springframework.web.bind.MethodArgumentNotValidException.class})
+    public ResponseEntity<?> badRequest(Exception ex) {
+        return ResponseEntity.badRequest().body(java.util.Map.of("status", 400, "message", "Invalid request"));
+    }
+    @ExceptionHandler({IllegalStateException.class, org.springframework.dao.OptimisticLockingFailureException.class})
+    public ResponseEntity<?> conflict(Exception ex) {
+        return ResponseEntity.status(409).body(java.util.Map.of("status", 409, "message", "Request conflicts with the current state"));
     }
 
     @ExceptionHandler(Exception.class)
@@ -60,7 +69,7 @@ public class GlobalExceptionHandler {
 
         ApiError error = ApiError.builder()
                 .status(HttpStatus.INTERNAL_SERVER_ERROR.value())
-                .message(ex.getMessage())
+                .message("Unexpected service error")
                 .timestamp(Instant.now())
                 .build();
 

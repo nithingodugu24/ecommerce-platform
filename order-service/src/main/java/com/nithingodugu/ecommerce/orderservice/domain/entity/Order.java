@@ -26,6 +26,8 @@ import java.util.UUID;
 @Setter
 @Getter
 public class Order {
+    @Version
+    private Long version;
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -36,6 +38,10 @@ public class Order {
 
     @Column(nullable = false)
     private String userId;
+    @Column(columnDefinition="text")
+    private String requestHash;
+    @Column(columnDefinition="text")
+    private String deliveryAddress;
 
     @Enumerated(EnumType.STRING)
     private OrderStatus orderStatus;

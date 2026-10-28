@@ -10,6 +10,7 @@ import com.nithingodugu.ecommerce.inventoryservice.dto.InventoryUpdateRequestDto
 import jakarta.transaction.Transactional;
 
 public interface InventoryService {
+    void confirm(String orderId);
 
     InventoryReservationResponse reservation(InventoryReservationRequest request);
 

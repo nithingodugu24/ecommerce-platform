@@ -7,6 +7,8 @@ import lombok.Data;
 @Entity
 @Data
 public class Inventory {
+    @Version
+    private Long version;
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
