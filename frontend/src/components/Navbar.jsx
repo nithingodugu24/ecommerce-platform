@@ -80,11 +80,11 @@ export default function Navbar({
                   ? useMock
                     ? 'Using Mock Data (Click to switch to Live Gateway API)'
                     : 'API Gateway Connected on port 8080'
-                  : 'API Gateway (port 8080) Offline - Running in Mock Mode'
+                  : 'Store unavailable. Click to view the demo catalog.'
               }
             >
               <span className={`w-2 h-2 rounded-full ${backendOnline && !useMock ? 'bg-emerald-400 animate-pulse' : 'bg-amber-400'}`} />
-              <span>{backendOnline && !useMock ? 'Gateway Live (8080)' : 'Mock Mode'}</span>
+              <span>{backendOnline && !useMock ? 'Gateway Live (8080)' : useMock ? 'Demo catalog' : 'Store offline'}</span>
             </button>
 
             {/* Auth / Account */}

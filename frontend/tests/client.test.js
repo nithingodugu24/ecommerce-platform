@@ -1,0 +1,12 @@
+import {test,beforeEach} from 'node:test';
+import assert from 'node:assert/strict';
+const store=new Map();globalThis.localStorage={getItem:k=>store.get(k)||null,setItem:(k,v)=>store.set(k,v),removeItem:k=>store.delete(k)};
+globalThis.window=new EventTarget();
+const {request,setToken,setStoredUser,refreshSession}=await import('../src/api/client.js');
+beforeEach(()=>{store.clear();setToken(null);});
+const response=(body,status=200)=>new Response(JSON.stringify(body),{status,headers:{'content-type':'application/json'}});
+test('failed checkout stays a failure and is not retried',async()=>{let calls=0;globalThis.fetch=async()=>{calls++;return response({message:'Out of stock'},409);};await assert.rejects(request('/orders',{method:'POST',body:'{}'}),/Out of stock/);assert.equal(calls,1);});
+test('empty catalog stays empty',async()=>{globalThis.fetch=async()=>response({content:[],totalPages:0});assert.deepEqual((await request('/products')).content,[]);});
+test('concurrent session refresh sends one request',async()=>{let calls=0;globalThis.fetch=async()=>{calls++;await new Promise(resolve=>setTimeout(resolve,10));return response({accessToken:'new-token',userId:'u',role:'USER'});};await Promise.all([refreshSession(),refreshSession()]);assert.equal(calls,1);assert.ok(!localStorage.getItem('ecom_token'));assert.ok(!localStorage.getItem('ecom_user').includes('new-token'));});
+test('401 refresh retries with the new token once',async()=>{let requests=0;globalThis.fetch=async(url,options)=>{if(url==='/auth/refresh')return response({accessToken:'renewed',userId:'u'});requests++;return requests===1?response({},401):response({token:options.headers.Authorization});};assert.equal((await request('/orders')).token,'Bearer renewed');assert.equal(requests,2);});
+test('public user storage excludes credentials',()=>{setStoredUser({userId:'u',email:'a@b.com',accessToken:'secret',refreshToken:'secret'});assert.ok(!localStorage.getItem('ecom_user').includes('secret'));});

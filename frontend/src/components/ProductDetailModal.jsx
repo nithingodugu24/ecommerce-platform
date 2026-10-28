@@ -1,8 +1,10 @@
+import { useDialog } from '../hooks/useDialog';
 import React, { useState } from 'react';
 import { X, Star, ShoppingBag, Zap, Shield, RotateCcw, Truck } from 'lucide-react';
 import { useCart } from '../context/CartContext';
 
 export default function ProductDetailModal({ product, onClose, onBuyNow }) {
+  const dialogRef = useDialog(onClose);
   const [quantity, setQuantity] = useState(1);
   const { addToCart } = useCart();
 
@@ -14,30 +16,25 @@ export default function ProductDetailModal({ product, onClose, onBuyNow }) {
     maximumFractionDigits: 0,
   }).format(product.price);
 
-  const originalPrice = new Intl.NumberFormat('en-IN', {
-    style: 'currency',
-    currency: 'INR',
-    maximumFractionDigits: 0,
-  }).format(product.price * 1.2);
 
   const fallbackImage = 'https://images.unsplash.com/photo-1523275335684-37898b6baf30?w=500&auto=format&fit=crop&q=60';
 
-  const handleAddToCart = () => {
-    addToCart(product, quantity);
+  const handleAddToCart = async () => {
+    if (!await addToCart(product, quantity)) return;
     onClose();
   };
 
-  const handleBuyNow = () => {
-    addToCart(product, quantity);
+  const handleBuyNow = async () => {
+    if (!await addToCart(product, quantity)) return;
     onClose();
     if (onBuyNow) onBuyNow();
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm animate-fade-in">
+    <div ref={dialogRef} role="dialog" aria-modal="true" aria-label="ProductDetail" tabIndex={-1} className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm animate-fade-in">
       <div className="bg-white rounded-xl shadow-2xl max-w-3xl w-full overflow-hidden relative max-h-[90vh] flex flex-col">
         {/* Close Button */}
-        <button
+        <button aria-label="Close"
           onClick={onClose}
           className="absolute top-4 right-4 z-10 p-1.5 rounded-full bg-gray-100 hover:bg-gray-200 text-gray-600 transition"
         >
@@ -109,10 +106,10 @@ export default function ProductDetailModal({ product, onClose, onBuyNow }) {
             {/* Rating */}
             <div className="flex items-center gap-2 mt-2">
               <span className="bg-emerald-600 text-white text-xs font-bold px-2 py-0.5 rounded flex items-center gap-1">
-                {product.rating || 4.5} <Star size={11} fill="white" />
+                {product.rating ?? "Not rated"} <Star size={11} fill="white" />
               </span>
               <span className="text-xs text-gray-500">
-                {product.reviewsCount || 420} Reviews
+                {product.reviewsCount ?? 0} Reviews
               </span>
             </div>
 
@@ -120,8 +117,8 @@ export default function ProductDetailModal({ product, onClose, onBuyNow }) {
             <div className="mt-4 pb-4 border-b border-gray-100">
               <div className="flex items-baseline gap-3">
                 <span className="text-2xl font-bold text-gray-900">{formattedPrice}</span>
-                <span className="text-sm text-gray-400 line-through">{originalPrice}</span>
-                <span className="text-xs font-semibold text-emerald-600">Save 16%</span>
+                
+                
               </div>
               <p className="text-xs text-gray-500 mt-1">Inclusive of all taxes</p>
             </div>

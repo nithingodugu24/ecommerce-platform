@@ -1,8 +1,10 @@
+import { useDialog } from '../hooks/useDialog';
 import React, { useState } from 'react';
 import { X, Lock, Mail, Loader2, AlertCircle, CheckCircle } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 
 export default function AuthModal({ onClose }) {
+  const dialogRef = useDialog(onClose);
   const { login, register } = useAuth();
   const [isRegister, setIsRegister] = useState(false);
   const [email, setEmail] = useState('');
@@ -43,11 +45,11 @@ export default function AuthModal({ onClose }) {
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm animate-fade-in">
+    <div ref={dialogRef} role="dialog" aria-modal="true" aria-label="Auth" tabIndex={-1} className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm animate-fade-in">
       <div className="bg-white rounded-xl shadow-2xl max-w-md w-full overflow-hidden relative flex flex-col">
         {/* Top brand header */}
         <div className="bg-slate-900 p-6 text-white relative border-b border-slate-800">
-          <button
+          <button aria-label="Close"
             onClick={onClose}
             className="absolute top-4 right-4 p-1 hover:bg-white/10 rounded-lg transition"
           >

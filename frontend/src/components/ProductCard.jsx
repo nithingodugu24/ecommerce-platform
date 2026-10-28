@@ -1,5 +1,5 @@
 import React from 'react';
-import { Star, ShoppingBag } from 'lucide-react';
+import { ShoppingBag } from 'lucide-react';
 import { useCart } from '../context/CartContext';
 
 export default function ProductCard({ product, onSelect }) {
@@ -16,11 +16,6 @@ export default function ProductCard({ product, onSelect }) {
     maximumFractionDigits: 0,
   }).format(product.price);
 
-  const originalPrice = new Intl.NumberFormat('en-IN', {
-    style: 'currency',
-    currency: 'INR',
-    maximumFractionDigits: 0,
-  }).format(product.price * 1.2);
 
   const fallbackImage = 'https://images.unsplash.com/photo-1523275335684-37898b6baf30?w=500&auto=format&fit=crop&q=60';
 
@@ -57,15 +52,7 @@ export default function ProductCard({ product, onSelect }) {
             {product.description || 'Quality tested genuine product with manufacturer warranty.'}
           </p>
 
-          {/* Rating */}
-          <div className="flex items-center gap-1.5 mt-2">
-            <span className="bg-emerald-600 text-white text-[11px] font-bold px-1.5 py-0.5 rounded flex items-center gap-0.5">
-              {product.rating || 4.5} <Star size={10} fill="white" />
-            </span>
-            <span className="text-[11px] text-gray-400">
-              ({product.reviewsCount || 420})
-            </span>
-          </div>
+          
         </div>
 
         {/* Pricing and CTA */}
@@ -75,11 +62,9 @@ export default function ProductCard({ product, onSelect }) {
               <span className="text-base font-bold text-gray-900">
                 {formattedPrice}
               </span>
-              <span className="text-xs text-gray-400 line-through">
-                {originalPrice}
-              </span>
+              
             </div>
-            <span className="text-[10px] font-medium text-emerald-600">Save 16%</span>
+            
           </div>
 
           <button

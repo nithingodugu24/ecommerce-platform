@@ -1,5 +1,5 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
-import { api, getToken, getStoredUser } from '../api/client';
+import { api, getToken, getStoredUser, refreshSession } from '../api/client';
 
 const AuthContext = createContext(null);
 
@@ -8,6 +8,13 @@ export function AuthProvider({ children }) {
   const [token, setTokenState] = useState(getToken);
   const [loading, setLoading] = useState(false);
 
+  useEffect(() => {
+    let active = true;
+    const ended = () => { setUser(null); setTokenState(null); };
+    window.addEventListener('ecom:session-ended', ended);
+    refreshSession().then(data => { if (active) { setUser(data); setTokenState(data.accessToken); } }).catch(() => {});
+    return () => { active = false; window.removeEventListener('ecom:session-ended', ended); };
+  }, []);
   const isAuthenticated = !!token;
   const isAdmin = user?.role === 'ADMIN';
 

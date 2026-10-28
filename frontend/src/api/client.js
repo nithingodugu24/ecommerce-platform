@@ -1,23 +1,28 @@
 // API Client connecting to the API Gateway on port 8080
-const API_BASE = import.meta.env.VITE_API_BASE_URL || 'http://localhost:8080';
+const API_BASE = import.meta.env?.VITE_API_BASE_URL || '';
 
-export const getToken = () => localStorage.getItem('ecom_token');
-export const setToken = (token) => {
-  if (token) localStorage.setItem('ecom_token', token);
-  else localStorage.removeItem('ecom_token');
-};
+let accessToken = null;
+let refreshPromise;
+let sessionVersion = 0;
+export const getToken = () => accessToken;
+export const setToken = token => { sessionVersion++; accessToken = token || null; localStorage.removeItem('ecom_token'); };
+export const getStoredUser = () => { try { return JSON.parse(localStorage.getItem('ecom_user') || 'null'); } catch { return null; } };
+export const setStoredUser = user => { if (user) localStorage.setItem('ecom_user',JSON.stringify({ userId:user.userId, email:user.email, role:user.role, status:user.status })); else localStorage.removeItem('ecom_user'); };
+export async function refreshSession() {
+  if (!refreshPromise) refreshPromise = (async () => {
+    const version = sessionVersion;
+    try {
+      const response = await fetch(`${API_BASE}/auth/refresh`, { method:'POST', credentials:'include', signal:AbortSignal.timeout(10000) });
+      if (!response.ok) throw new Error('Your session has ended. Please sign in.');
+      const data = await response.json(); if (version !== sessionVersion) throw new Error('Session changed'); setToken(data.accessToken); setStoredUser(data); return data;
+    } catch (error) {
+      if (version === sessionVersion) { setToken(null);setStoredUser(null);window.dispatchEvent(new Event('ecom:session-ended')); } throw error;
+    } finally { refreshPromise = null; }
+  })();
+  return refreshPromise;
+}
 
-export const getStoredUser = () => {
-  const user = localStorage.getItem('ecom_user');
-  return user ? JSON.parse(user) : null;
-};
-
-export const setStoredUser = (user) => {
-  if (user) localStorage.setItem('ecom_user', JSON.stringify(user));
-  else localStorage.removeItem('ecom_user');
-};
-
-async function request(endpoint, options = {}) {
+export async function request(endpoint, options = {}, retried = false) {
   const token = getToken();
   const headers = {
     'Content-Type': 'application/json',
@@ -27,12 +32,16 @@ async function request(endpoint, options = {}) {
 
   const url = `${API_BASE}${endpoint}`;
 
-  try {
-    const res = await fetch(url, {
+  const res = await fetch(url, {
       ...options,
       headers,
+      credentials: 'include',
+      signal: options.signal || AbortSignal.timeout(20000),
     });
 
+    if (res.status === 401 && !retried && !endpoint.startsWith('/auth/')) {
+      await refreshSession(); return request(endpoint,options,true);
+    }
     if (res.status === 204) {
       return null;
     }
@@ -43,13 +52,10 @@ async function request(endpoint, options = {}) {
 
     if (!res.ok) {
       const errorMessage = (data && data.message) || (data && data.error) || (typeof data === 'string' ? data : `HTTP ${res.status}`);
-      throw new Error(errorMessage);
+      const error = new Error(errorMessage); error.status = res.status; throw error;
     }
 
     return data;
-  } catch (err) {
-    throw err;
-  }
 }
 
 export const api = {
@@ -94,7 +100,7 @@ export const api = {
     logout: async () => {
       try {
         await request('/auth/logout', { method: 'POST' });
-      } catch (e) {
+      } catch {
         // Continue clearing local state even if endpoint fails
       }
       setToken(null);
@@ -108,23 +114,23 @@ export const api = {
     changePassword: async (currentPassword, newPassword) => {
       return request('/users/me/password', {
         method: 'PUT',
-        body: JSON.stringify({ currentPassword, newPassword }),
+        body: JSON.stringify({ oldPassword: currentPassword, newPassword }),
       });
     }
   },
 
   // Products (product-service)
   products: {
-    getAll: async (page = 0, size = 12) => {
-      return request(`/products?page=${page}&size=${size}`);
+    getAll: async (page = 0, size = 12, category = 'All') => {
+      return request(`/products?page=${page}&size=${size}&category=${encodeURIComponent(category === 'All' ? '' : category)}`);
     },
 
     getById: async (productId) => {
       return request(`/products/${productId}`);
     },
 
-    search: async (name, page = 0, size = 12) => {
-      return request(`/products/search/${encodeURIComponent(name)}?page=${page}&size=${size}`);
+    search: async (name, page = 0, size = 12, category = 'All') => {
+      return request(`/products/search/${encodeURIComponent(name)}?page=${page}&size=${size}&category=${encodeURIComponent(category === 'All' ? '' : category)}`);
     }
   },
 
@@ -171,10 +177,10 @@ export const api = {
 
   // Orders (order-service)
   orders: {
-    create: async (items) => {
+    create: async (items, address, idempotencyKey) => {
       return request('/orders', {
         method: 'POST',
-        body: JSON.stringify({ items }),
+        body: JSON.stringify({ items, address, idempotencyKey }),
       });
     },
 
@@ -201,17 +207,7 @@ export const api = {
       });
     },
 
-    simulateWebhook: async (paymentId, success = true) => {
-      return request('/payments/webhook', {
-        method: 'POST',
-        body: JSON.stringify({
-          paymentId,
-          success,
-          referenceId: `REF-${Date.now()}`,
-          errorCode: success ? null : 'PAYMENT_REJECTED'
-        }),
-      });
-    }
+
   },
 
   // Admin APIs (product-service & inventory-service)
@@ -223,6 +219,7 @@ export const api = {
       });
     },
 
+    editProduct: async (productId, data) => request(`/admin/products/${productId}`, { method: 'PUT', body: JSON.stringify(data) }),
     deleteProduct: async (productId) => {
       return request(`/admin/products/${productId}`, {
         method: 'DELETE',
@@ -232,7 +229,7 @@ export const api = {
     updateInventory: async (productId, quantity) => {
       return request(`/admin/inventory/${productId}`, {
         method: 'POST',
-        body: JSON.stringify({ quantity }),
+        body: JSON.stringify({ availableQuantity: quantity }),
       });
     }
   }

@@ -1,3 +1,4 @@
+import { useDialog } from '../hooks/useDialog';
 import React, { useState } from 'react';
 import { X, ShieldCheck, PlusCircle, Trash2, PackagePlus, AlertCircle, CheckCircle, Loader2 } from 'lucide-react';
 import { api } from '../api/client';
@@ -5,6 +6,7 @@ import { CATEGORIES } from '../api/mockData';
 import { useAuth } from '../context/AuthContext';
 
 export default function AdminModal({ onClose, onProductCreated, onOpenAuth }) {
+  const dialogRef = useDialog(onClose);
   const { isAdmin } = useAuth();
   const [activeTab, setActiveTab] = useState('create');
   const [loading, setLoading] = useState(false);
@@ -14,6 +16,7 @@ export default function AdminModal({ onClose, onProductCreated, onOpenAuth }) {
   // Form states
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
+  const [image, setImage] = useState('');
   const [price, setPrice] = useState('');
   const [category, setCategory] = useState('Electronics');
   const [quantity, setQuantity] = useState('50');
@@ -32,13 +35,14 @@ export default function AdminModal({ onClose, onProductCreated, onOpenAuth }) {
       const payload = {
         name,
         description,
+        image,
         price: parseFloat(price),
         category,
         availableQuantity: parseInt(quantity, 10),
       };
 
-      const result = await api.admin.createProduct(payload);
-      setSuccess(`Product created successfully! ID: ${result.productId || 'New Product'}`);
+      const result = activeTab === 'edit' ? await api.admin.editProduct(targetProductId, {...payload, active:true}) : await api.admin.createProduct(payload);
+      setSuccess(`Product saved successfully! ID: ${result.productId || 'New Product'}`);
       setName('');
       setDescription('');
       setPrice('');
@@ -88,7 +92,7 @@ export default function AdminModal({ onClose, onProductCreated, onOpenAuth }) {
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm animate-fade-in">
+    <div ref={dialogRef} role="dialog" aria-modal="true" aria-label="Admin" tabIndex={-1} className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm animate-fade-in">
       <div className="bg-white rounded-lg shadow-2xl max-w-lg w-full overflow-hidden relative flex flex-col">
         {/* Header */}
         <div className="p-4 bg-purple-800 text-white flex items-center justify-between">
@@ -96,11 +100,12 @@ export default function AdminModal({ onClose, onProductCreated, onOpenAuth }) {
             <ShieldCheck size={20} />
             <h3 className="text-base font-semibold">Admin Service Console</h3>
           </div>
-          <button onClick={onClose} className="p-1 hover:bg-white/20 rounded transition">
+          <button aria-label="Close" onClick={onClose} className="p-1 hover:bg-white/20 rounded transition">
             <X size={18} />
           </button>
         </div>
 
+        <button onClick={()=>setActiveTab('edit')} className="p-3 border-b text-purple-700">Edit existing product</button>
         {/* Tabs */}
         <div className="flex border-b border-gray-200 bg-gray-50 text-xs font-semibold">
           <button
@@ -170,11 +175,13 @@ export default function AdminModal({ onClose, onProductCreated, onOpenAuth }) {
             </div>
           )}
 
-          {activeTab === 'create' && (
+          {(activeTab === 'create' || activeTab === 'edit') && (
             <form onSubmit={handleCreateProduct} className="space-y-3 text-xs">
+              {activeTab==='edit' && <label>Product ID<input required className="border p-2 w-full" value={targetProductId} onChange={e=>setTargetProductId(e.target.value)}/></label>}
+              <label>Image URL<input type="url" className="border p-2 w-full" value={image} onChange={e=>setImage(e.target.value)} /></label>
               <div>
-                <label className="block font-semibold text-gray-700 mb-1">Product Title</label>
-                <input
+                <label htmlFor="AdminModal-1" className="block font-semibold text-gray-700 mb-1">Product Title</label>
+                <input id="AdminModal-1"
                   type="text"
                   value={name}
                   onChange={(e) => setName(e.target.value)}
@@ -185,8 +192,8 @@ export default function AdminModal({ onClose, onProductCreated, onOpenAuth }) {
               </div>
 
               <div>
-                <label className="block font-semibold text-gray-700 mb-1">Description</label>
-                <textarea
+                <label htmlFor="AdminModal-2" className="block font-semibold text-gray-700 mb-1">Description</label>
+                <textarea id="AdminModal-2"
                   value={description}
                   onChange={(e) => setDescription(e.target.value)}
                   placeholder="Product specifications and features..."
@@ -198,8 +205,8 @@ export default function AdminModal({ onClose, onProductCreated, onOpenAuth }) {
 
               <div className="grid grid-cols-3 gap-2">
                 <div>
-                  <label className="block font-semibold text-gray-700 mb-1">Price (₹)</label>
-                  <input
+                  <label htmlFor="AdminModal-3" className="block font-semibold text-gray-700 mb-1">Price (₹)</label>
+                  <input id="AdminModal-3"
                     type="number"
                     step="0.01"
                     value={price}
@@ -211,8 +218,8 @@ export default function AdminModal({ onClose, onProductCreated, onOpenAuth }) {
                 </div>
 
                 <div>
-                  <label className="block font-semibold text-gray-700 mb-1">Category</label>
-                  <select
+                  <label htmlFor="AdminModal-4" className="block font-semibold text-gray-700 mb-1">Category</label>
+                  <select id="AdminModal-4"
                     value={category}
                     onChange={(e) => setCategory(e.target.value)}
                     className="w-full border border-gray-300 rounded p-2 focus:border-purple-600 outline-none"
@@ -224,8 +231,8 @@ export default function AdminModal({ onClose, onProductCreated, onOpenAuth }) {
                 </div>
 
                 <div>
-                  <label className="block font-semibold text-gray-700 mb-1">Stock Qty</label>
-                  <input
+                  <label htmlFor="AdminModal-5" className="block font-semibold text-gray-700 mb-1">Stock Qty</label>
+                  <input id="AdminModal-5"
                     type="number"
                     value={quantity}
                     onChange={(e) => setQuantity(e.target.value)}
@@ -242,7 +249,7 @@ export default function AdminModal({ onClose, onProductCreated, onOpenAuth }) {
                 className="w-full mt-2 bg-purple-700 hover:bg-purple-800 text-white font-bold py-2.5 rounded flex items-center justify-center gap-2 transition disabled:opacity-50"
               >
                 {loading ? <Loader2 size={14} className="animate-spin" /> : <PlusCircle size={14} />}
-                <span>Publish to Product-Service</span>
+                <span>Save product</span>
               </button>
             </form>
           )}
@@ -250,8 +257,8 @@ export default function AdminModal({ onClose, onProductCreated, onOpenAuth }) {
           {activeTab === 'inventory' && (
             <form onSubmit={handleUpdateInventory} className="space-y-3 text-xs">
               <div>
-                <label className="block font-semibold text-gray-700 mb-1">Product ID</label>
-                <input
+                <label htmlFor="AdminModal-6" className="block font-semibold text-gray-700 mb-1">Product ID</label>
+                <input id="AdminModal-6"
                   type="text"
                   value={targetProductId}
                   onChange={(e) => setTargetProductId(e.target.value)}
@@ -262,8 +269,8 @@ export default function AdminModal({ onClose, onProductCreated, onOpenAuth }) {
               </div>
 
               <div>
-                <label className="block font-semibold text-gray-700 mb-1">New Stock Count</label>
-                <input
+                <label htmlFor="AdminModal-7" className="block font-semibold text-gray-700 mb-1">New Stock Count</label>
+                <input id="AdminModal-7"
                   type="number"
                   value={stockAmount}
                   onChange={(e) => setStockAmount(e.target.value)}
@@ -287,8 +294,8 @@ export default function AdminModal({ onClose, onProductCreated, onOpenAuth }) {
           {activeTab === 'delete' && (
             <form onSubmit={handleDeleteProduct} className="space-y-3 text-xs">
               <div>
-                <label className="block font-semibold text-gray-700 mb-1">Product ID to Delete</label>
-                <input
+                <label htmlFor="AdminModal-8" className="block font-semibold text-gray-700 mb-1">Product ID to Delete</label>
+                <input id="AdminModal-8"
                   type="text"
                   value={targetProductId}
                   onChange={(e) => setTargetProductId(e.target.value)}

@@ -1,9 +1,9 @@
 import React, { useState, useEffect } from 'react';
-import { Package, RefreshCw, AlertCircle, ArrowLeft, CheckCircle2, Clock, XCircle, Ban } from 'lucide-react';
+import { Package, RefreshCw, ArrowLeft, CheckCircle2, Clock, XCircle, Ban } from 'lucide-react';
 import { api } from '../api/client';
 import { useAuth } from '../context/AuthContext';
 
-export default function OrdersView({ onBackToShopping, onOpenAuth }) {
+export default function OrdersView({ onBackToShopping, onOpenAuth, onPay }) {
   const { isAuthenticated } = useAuth();
   const [orders, setOrders] = useState([]);
   const [loading, setLoading] = useState(false);
@@ -23,40 +23,8 @@ export default function OrdersView({ onBackToShopping, onOpenAuth }) {
       const data = await api.orders.getAll();
       setOrders(Array.isArray(data) ? data : []);
     } catch (err) {
-      console.warn('Backend order fetching failed, displaying sample orders:', err.message);
-      // Demo mock orders for UI evaluation if backend is offline
-      setOrders([
-        {
-          orderId: 'ORD-982314',
-          status: 'CONFIRMED',
-          totalAmount: 129999,
-          createdAt: new Date(Date.now() - 3600000).toISOString(),
-          items: [
-            {
-              orderItemId: 'item-1',
-              productId: 'p1',
-              name: 'Apple iPhone 15 Pro (128 GB)',
-              quantity: 1,
-              price: 129999,
-            },
-          ],
-        },
-        {
-          orderId: 'ORD-543122',
-          status: 'CREATED',
-          totalAmount: 29990,
-          createdAt: new Date(Date.now() - 86400000).toISOString(),
-          items: [
-            {
-              orderItemId: 'item-2',
-              productId: 'p2',
-              name: 'Sony WH-1000XM5 Wireless Headphones',
-              quantity: 1,
-              price: 29990,
-            },
-          ],
-        },
-      ]);
+      setError(err.message || 'Could not load orders. Please retry.');
+      setOrders([]);
     } finally {
       setLoading(false);
     }
@@ -127,6 +95,7 @@ export default function OrdersView({ onBackToShopping, onOpenAuth }) {
 
   return (
     <div className="max-w-5xl mx-auto px-4 py-6">
+      {error && <p role="alert" className="p-3 text-red-700">{error}</p>}
       {/* Top Header */}
       <div className="flex items-center justify-between mb-6">
         <div className="flex items-center gap-3">
@@ -179,7 +148,7 @@ export default function OrdersView({ onBackToShopping, onOpenAuth }) {
               maximumFractionDigits: 0,
             }).format(order.totalAmount || 0);
 
-            const isCancelled = order.status?.toUpperCase() === 'CANCELLED';
+            const isCancelled = ['CANCELLED','FAILED'].includes(order.status?.toUpperCase());
 
             return (
               <div
@@ -214,7 +183,7 @@ export default function OrdersView({ onBackToShopping, onOpenAuth }) {
                         <div className="flex items-center gap-2">
                           <span className="w-2 h-2 rounded-full bg-indigo-600" />
                           <span className="text-gray-800 font-medium">
-                            {item.name || `Product: ${item.productId}`}
+                            {item.productName || item.name || `Product: ${item.productId}`}
                           </span>
                           <span className="text-gray-400">× {item.quantity}</span>
                         </div>
@@ -230,6 +199,8 @@ export default function OrdersView({ onBackToShopping, onOpenAuth }) {
                   )}
                 </div>
 
+                {order.deliveryAddress && <p className="text-sm">Deliver to: {(() => { try { const a=JSON.parse(order.deliveryAddress);return a ? `${a.name}, ${a.street}, ${a.city} ${a.pincode}` : ''; } catch { return ''; } })()}</p>}
+                {order.status==='PENDING' && <button onClick={()=>onPay(order)} className="bg-indigo-600 text-white px-4 py-2 rounded">Pay now</button>}
                 {/* Action buttons */}
                 {!isCancelled && (
                   <div className="pt-3 border-t border-gray-100 flex justify-end">

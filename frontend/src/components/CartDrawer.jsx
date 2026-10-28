@@ -1,3 +1,4 @@
+import { useDialog } from '../hooks/useDialog';
 import React from 'react';
 import { X, Trash2, Plus, Minus, ShoppingBag, ArrowRight } from 'lucide-react';
 import { useCart } from '../context/CartContext';
@@ -14,6 +15,7 @@ export default function CartDrawer({ onProceedToCheckout }) {
     totalAmount,
   } = useCart();
 
+  const dialogRef = useDialog(() => setIsCartOpen(false), isCartOpen);
   if (!isCartOpen) return null;
 
   const formattedTotal = new Intl.NumberFormat('en-IN', {
@@ -23,7 +25,7 @@ export default function CartDrawer({ onProceedToCheckout }) {
   }).format(totalAmount);
 
   return (
-    <div className="fixed inset-0 z-50 overflow-hidden">
+    <div ref={dialogRef} role="dialog" aria-modal="true" aria-label="CartDrawer" tabIndex={-1} className="fixed inset-0 z-50 overflow-hidden">
       {/* Backdrop */}
       <div
         className="absolute inset-0 bg-black/50 backdrop-blur-sm transition-opacity"

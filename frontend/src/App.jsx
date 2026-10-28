@@ -24,7 +24,8 @@ function MainApp() {
   const [page, setPage] = useState(0);
   const [totalPages, setTotalPages] = useState(1);
   const [backendOnline, setBackendOnline] = useState(false);
-  const [useMock, setUseMock] = useState(false);
+  const [useMock, setUseMock] = useState(import.meta.env.VITE_DEMO_MODE === 'true');
+  const [catalogError, setCatalogError] = useState('');
 
   // Modals & views
   const [selectedProduct, setSelectedProduct] = useState(null);
@@ -54,16 +55,17 @@ function MainApp() {
   const loadProducts = async () => {
     setLoading(true);
 
-    if (backendOnline && !useMock) {
+    setCatalogError('');
+    if (!useMock) {
       try {
         let res;
         if (activeSearch.trim()) {
-          res = await api.products.search(activeSearch.trim(), page, 8);
+          res = await api.products.search(activeSearch.trim(), page, 8, selectedCategory);
         } else {
-          res = await api.products.getAll(page, 8);
+          res = await api.products.getAll(page, 8, selectedCategory);
         }
 
-        if (res && res.content && res.content.length > 0) {
+        if (res && Array.isArray(res.content)) {
           let items = res.content;
           if (selectedCategory !== 'All') {
             items = items.filter(
@@ -76,11 +78,12 @@ function MainApp() {
           return;
         }
       } catch (err) {
-        console.warn('Backend product fetch returned error, falling back to mock catalog:', err.message);
+        setCatalogError(err.message || 'Catalog unavailable. Please retry.');
       }
     }
 
-    // Fallback Mock Catalog
+    if (!useMock) { setProducts([]); setTotalPages(1); setLoading(false); return; }
+    // Explicit demo catalog
     let filtered = [...MOCK_PRODUCTS];
     if (selectedCategory !== 'All') {
       filtered = filtered.filter(
@@ -130,10 +133,12 @@ function MainApp() {
         setUseMock={setUseMock}
       />
 
+      {catalogError && <p role="alert" className="p-4 text-red-700">{catalogError}</p>}
       {/* Main content area */}
       {isOrdersOpen ? (
         <main className="flex-1">
           <OrdersView
+            onPay={setActivePaymentOrder}
             onBackToShopping={() => setIsOrdersOpen(false)}
             onOpenAuth={() => setIsAuthOpen(true)}
           />

@@ -1,12 +1,15 @@
-import React, { useState } from 'react';
+import { useDialog } from '../hooks/useDialog';
+import React, { useState, useRef } from 'react';
 import { X, CheckCircle, MapPin, Truck, AlertCircle, Loader2 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useCart } from '../context/CartContext';
 import { api } from '../api/client';
 
 export default function CheckoutModal({ onClose, onOrderPlaced, onRequireAuth }) {
+  const dialogRef = useDialog(onClose);
   const { isAuthenticated, user } = useAuth();
   const { items, totalAmount, clearCart } = useCart();
+  const attempt = useRef({ payload: '', key: '' });
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
 
@@ -46,22 +49,15 @@ export default function CheckoutModal({ onClose, onOrderPlaced, onRequireAuth })
       }));
 
       // Call order-service: POST /orders
-      let createdOrder;
-      try {
-        createdOrder = await api.orders.create(orderPayload);
-      } catch (err) {
-        // Fallback demo order response if order service is offline or in mock mode
-        console.warn('Backend order creation failed, creating demo order:', err.message);
-        createdOrder = {
-          orderId: `ORD-${Date.now().toString().slice(-6)}`,
-          status: 'CREATED',
-          totalAmount: totalAmount,
-          createdAt: new Date().toISOString(),
-          items: items,
-        };
-      }
-
-      clearCart();
+      const payload = JSON.stringify({ orderPayload, address });
+      const storageKey = `checkout-attempt:${user.userId}`;
+      let saved; try { saved = JSON.parse(sessionStorage.getItem(storageKey) || 'null'); } catch { saved = null; }
+      if (saved?.payload === payload) attempt.current = saved;
+      else if (attempt.current.payload !== payload) attempt.current = { payload, key: crypto.randomUUID() };
+      sessionStorage.setItem(storageKey, JSON.stringify(attempt.current));
+      const createdOrder = await api.orders.create(orderPayload, address, attempt.current.key);
+      sessionStorage.removeItem(storageKey);
+      await clearCart();
       onOrderPlaced(createdOrder);
     } catch (err) {
       setError(err.message || 'Failed to place order. Please try again.');
@@ -71,7 +67,7 @@ export default function CheckoutModal({ onClose, onOrderPlaced, onRequireAuth })
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm animate-fade-in">
+    <div ref={dialogRef} role="dialog" aria-modal="true" aria-label="Checkout" tabIndex={-1} className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm animate-fade-in">
       <div className="bg-white rounded-xl shadow-2xl max-w-xl w-full overflow-hidden relative max-h-[90vh] flex flex-col">
         {/* Header */}
         <div className="p-4 bg-slate-900 text-white flex items-center justify-between border-b border-slate-800">
@@ -79,7 +75,7 @@ export default function CheckoutModal({ onClose, onOrderPlaced, onRequireAuth })
             <Truck size={20} className="text-indigo-400" />
             <h3 className="text-base font-semibold">Checkout & Delivery</h3>
           </div>
-          <button
+          <button aria-label="Close"
             onClick={onClose}
             className="p-1 hover:bg-white/10 rounded-lg transition"
           >
@@ -119,8 +115,8 @@ export default function CheckoutModal({ onClose, onOrderPlaced, onRequireAuth })
             </h4>
             <div className="grid grid-cols-2 gap-3 text-xs">
               <div>
-                <label className="block text-gray-600 mb-1">Full Name</label>
-                <input
+                <label htmlFor="CheckoutModal-1" className="block text-gray-600 mb-1">Full Name</label>
+                <input id="CheckoutModal-1"
                   type="text"
                   value={address.name}
                   onChange={(e) => setAddress({ ...address, name: e.target.value })}
@@ -129,8 +125,8 @@ export default function CheckoutModal({ onClose, onOrderPlaced, onRequireAuth })
                 />
               </div>
               <div>
-                <label className="block text-gray-600 mb-1">Mobile Number</label>
-                <input
+                <label htmlFor="CheckoutModal-2" className="block text-gray-600 mb-1">Mobile Number</label>
+                <input id="CheckoutModal-2"
                   type="text"
                   value={address.phone}
                   onChange={(e) => setAddress({ ...address, phone: e.target.value })}
@@ -139,8 +135,8 @@ export default function CheckoutModal({ onClose, onOrderPlaced, onRequireAuth })
                 />
               </div>
               <div className="col-span-2">
-                <label className="block text-gray-600 mb-1">Street Address</label>
-                <input
+                <label htmlFor="CheckoutModal-3" className="block text-gray-600 mb-1">Street Address</label>
+                <input id="CheckoutModal-3"
                   type="text"
                   value={address.street}
                   onChange={(e) => setAddress({ ...address, street: e.target.value })}
@@ -149,8 +145,8 @@ export default function CheckoutModal({ onClose, onOrderPlaced, onRequireAuth })
                 />
               </div>
               <div>
-                <label className="block text-gray-600 mb-1">City, State</label>
-                <input
+                <label htmlFor="CheckoutModal-4" className="block text-gray-600 mb-1">City, State</label>
+                <input id="CheckoutModal-4"
                   type="text"
                   value={address.city}
                   onChange={(e) => setAddress({ ...address, city: e.target.value })}
@@ -159,8 +155,8 @@ export default function CheckoutModal({ onClose, onOrderPlaced, onRequireAuth })
                 />
               </div>
               <div>
-                <label className="block text-gray-600 mb-1">Pin Code</label>
-                <input
+                <label htmlFor="CheckoutModal-5" className="block text-gray-600 mb-1">Pin Code</label>
+                <input id="CheckoutModal-5"
                   type="text"
                   value={address.pincode}
                   onChange={(e) => setAddress({ ...address, pincode: e.target.value })}
