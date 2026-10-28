@@ -1,0 +1,23 @@
+{
+  "time": "2026-10-28T15:31:19.853Z",
+  "url": "http://127.0.0.1:18081/products?page=0&size=20",
+  "requests": 300,
+  "concurrency": 10,
+  "elapsedMs": 1837,
+  "requestsPerSecond": 163.35,
+  "errors": 0,
+  "errorRate": 0,
+  "latencyMs": {
+    "p50": 17.22,
+    "p95": 58.66,
+    "p99": 1166.86
+  },
+  "machine": {
+    "platform": "win32",
+    "cpu": "AMD Ryzen 5 5600G with Radeon Graphics         ",
+    "logicalCpus": 12,
+    "memoryGiB": 31.4,
+    "node": "v22.19.0"
+  },
+  "notes": "Closed-loop synthetic GET workload, including warm-up and network overhead. Does not represent production traffic."
+}

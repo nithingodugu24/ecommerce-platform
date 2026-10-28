@@ -1,0 +1,170 @@
+{
+  "date": "2026-10-28",
+  "revision": "fb62a97fc4718874a9479752269196fdcba4768e",
+  "backend": {
+    "suites": [
+      {
+        "name": "com.nithingodugu.ecommerce.apigateway.GatewaySecurityTest",
+        "tests": 1,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0
+      },
+      {
+        "name": "com.nithingodugu.ecommerce.authservice.FullContextIT",
+        "tests": 2,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0
+      },
+      {
+        "name": "com.nithingodugu.ecommerce.authservice.SchemaIT",
+        "tests": 1,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0
+      },
+      {
+        "name": "com.nithingodugu.ecommerce.cartservice.FullContextIT",
+        "tests": 1,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0
+      },
+      {
+        "name": "com.nithingodugu.ecommerce.cartservice.SchemaIT",
+        "tests": 1,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0
+      },
+      {
+        "name": "com.nithingodugu.ecommerce.inventoryservice.FullContextIT",
+        "tests": 1,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0
+      },
+      {
+        "name": "com.nithingodugu.ecommerce.inventoryservice.InventoryIT",
+        "tests": 6,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0
+      },
+      {
+        "name": "com.nithingodugu.ecommerce.inventoryservice.KafkaDeliveryIT",
+        "tests": 1,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0
+      },
+      {
+        "name": "com.nithingodugu.ecommerce.orderservice.FullContextIT",
+        "tests": 1,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0
+      },
+      {
+        "name": "com.nithingodugu.ecommerce.orderservice.OutboxRecoveryIT",
+        "tests": 3,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0
+      },
+      {
+        "name": "com.nithingodugu.ecommerce.orderservice.SchemaIT",
+        "tests": 2,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0
+      },
+      {
+        "name": "com.nithingodugu.ecommerce.orderservice.OutboxWorkerTest",
+        "tests": 2,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0
+      },
+      {
+        "name": "com.nithingodugu.ecommerce.paymentservice.FullContextIT",
+        "tests": 1,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0
+      },
+      {
+        "name": "com.nithingodugu.ecommerce.paymentservice.SchemaIT",
+        "tests": 3,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0
+      },
+      {
+        "name": "com.nithingodugu.ecommerce.paymentservice.OutboxWorkerTest",
+        "tests": 2,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0
+      },
+      {
+        "name": "com.nithingodugu.ecommerce.paymentservice.StripeProviderTest",
+        "tests": 3,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0
+      },
+      {
+        "name": "com.nithingodugu.ecommerce.productservice.FullContextIT",
+        "tests": 1,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0
+      },
+      {
+        "name": "com.nithingodugu.ecommerce.productservice.SchemaIT",
+        "tests": 1,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0
+      },
+      {
+        "name": "com.nithingodugu.ecommerce.productservice.OutboxWorkerTest",
+        "tests": 2,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0
+      },
+      {
+        "name": "com.nithingodugu.ecommerce.productservice.PricingTest",
+        "tests": 2,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    ],
+    "totals": {
+      "tests": 37,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    }
+  },
+  "frontend": {
+    "unitTests": 5,
+    "browserChecks": 8,
+    "viewports": [
+      "desktop",
+      "mobile"
+    ],
+    "lint": "passed",
+    "productionBuild": "passed"
+  },
+  "limits": [
+    "PostgreSQL used an isolated native cluster; Testcontainers runtime path not run",
+    "Browser API responses were intercepted",
+    "Stripe account calls not run without keys",
+    "Full Compose startup blocked by local Docker Desktop failure"
+  ]
+}

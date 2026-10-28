@@ -1,220 +1,64 @@
+# E-commerce platform
 
-# E-Commerce Platform (Microservices)
+A Java/Spring Boot commerce project with six business services and a React storefront. The core work covers authoritative pricing, concurrent stock reservations, idempotent checkout, recoverable Kafka publication and Stripe test-mode callbacks.
 
-A robust, scalable E-commerce Backend Based System built with **Spring Boot** and designed using modern architecture.
+## Run locally
 
-## Architecture Overview
+Prerequisites: PowerShell 7, JDK 17, Maven 3.9+, Node 22 and Docker with Linux containers.
 
-This project follows **Microservices Architecture** with the following core components:
-
-- **api-gateway**: Single entry for external clients (port `8080`).
-- **discovery-service**: Eureka service registry (port `8761`).
-- **auth-service**: Authentication and user management (internal port `8000`).
-- **product-service**: Product catalog operations with redis cached (internal port `8001`).
-- **order-service**: Order placement and order workflows (internal port `8002`).
-- **inventory-service**: Inventory stock and updates (internal port `8003`).
-- **payment-service**: Payments, Webhook processing and refunds (internal port `8004`).
-- **Centralized request logging** Fluent Bit + Elasticsearch + Kibana.
-- **Distributed Tracing** with Opentelemetry and Jaeger 
-- **common-lib**: Shared Java library module.
----
-
-## Architecture Overview
-```
-                          Client
-                            ↓
-                        API Gateway
-                            ↓
--------------------------------------------------------
-| Auth | User | Product | Order | Payment | Inventory |
--------------------------------------------------------
-                ↓               ↑        
-                ------Kafka------
+```powershell
+./scripts/setup.ps1
+# Optional: set DEMO_SEED_ENABLED=true and Stripe test keys in the ignored .env
+mvn -B -ntp verify
+docker compose -p ecommerce-resume up --build -d
 ```
 
-Each service has:
+Storefront: `http://localhost:3000`. Gateway: `http://localhost:8080`. Register a user to shop. Optional seeding creates two products and `admin@example.test`; its generated password is in `.env`. Inventory becomes available after product events are consumed.
 
-* Independent database
-* Independent business logic
-* REST APIs
-* Role-based access control
-* Logging & Tracing
----
+For frontend development, run `npm ci` and `npm run dev` inside `frontend`. Vite proxies requests through the gateway. Access tokens stay in memory and refresh tokens use HTTP-only cookies.
 
-## Project Structure
+Use a fresh Compose project namespace for databases created before Flyway migrations. Existing databases need a reviewed migration/baseline; they are never reset automatically.
 
-```text
-.
-├── api-gateway/
-├── auth-service/
-├── common-lib/
-├── discovery-service/
-├── inventory-service/
-├── order-service/
-├── product-service/
-├── payment-service/
-└── docker-compose.yml
+## Architecture
+
+| Component | Responsibility |
+| --- | --- |
+| Gateway / Eureka | JWT validation, identity-header sanitation, routing and discovery |
+| Auth | Users, roles, passwords and rotating refresh tokens |
+| Products | Catalog, pricing, Redis caching and lifecycle events |
+| Orders | Durable checkout intent, idempotency, order state and expiry |
+| Inventory | Atomic reservation, finalization and release |
+| Payments | Stripe test checkout, signed callbacks and refund reconciliation |
+| Cart | User-scoped carts and price snapshots |
+| Common library | Shared request and event contracts |
+
+Each business service owns a PostgreSQL database on one local server. Kafka carries domain events. Local database changes and outgoing events share a transaction; PostgreSQL locks and transactional inboxes protect duplicate/concurrent processing. Delivery remains at least once.
+
+[Architecture and tradeoffs](docs/architecture.md) | [Setup and recovery](docs/operations.md) | [Roadmap](IMPLEMENTATION_ROADMAP.md) | [Original review](PROJECT_RESUME_REVIEW.md)
+
+## Verify
+
+```powershell
+mvn -B -ntp -Pintegration verify
+cd frontend
+npm ci
+npm run lint
+npm test
+npm run build
+npx playwright install chromium
+npm run test:e2e
 ```
 
-## Tech Stack
+Database tests cover migration/schema compatibility, reservation rollback, competing buyers, duplicate release, checkout idempotency and state transitions. Unit tests cover webhook signatures and outbox retries. Browser tests cover truthful connected-mode errors and keyboard interaction at desktop/mobile sizes. See [the verification report](docs/verification.md) for executed checks and their limits.
 
-| Layer                       | Technology            |
-| --------------------------- | --------------------- |
-| Backend                     | Spring Boot           |
-| Security                    | Spring Security + JWT |
-| Service Discovery           | Eureka                |
-| API Gateway                 | Spring Cloud Gateway  |
-| Inter-Service Communication | OpenFeign             |
-| Async Communication         | Apache Kafka          |
-| Database                    | PostgreSQL            |
-| Caching                     | Redis                 |
-| Containerization            | Docker                |
-| Logging                     | FluentBit, ELS, Kibana|
-| Tracing.                    | Otel, Jaeger          |
-| Build Tool                  | Maven                 |
+## Observability and benchmarks
 
-## Key Architectural Patterns
+The optional observability overlay supplies Prometheus/Grafana, Jaeger and Fluent Bit/Elasticsearch/Kibana. Operational gauges cover order states, pending/failed outbox work, reserved inventory and refunds. Commands are in [operations](docs/operations.md).
 
-### 1. API Gateway
+`node scripts/benchmark.mjs` records a GET workload as JSON. `scripts/checkout.k6.js` supplies an optional mutating checkout workload. Publish results together with dataset, service resources and cache conditions. No production traffic or capacity is claimed.
 
-The API Gateway is the single public entry point. It:
+## Scope
 
-- Validates JWT access tokens.
-- Allows public access only to configured public endpoints.
-- Blocks `/admin/**` routes unless the token carries the `ADMIN` role.
-- Adds `X-USER-ID`, `X-USER-ROLE` headers before forwarding requests.
+This is a portfolio deployment with single-node dependencies. Stripe operates in test mode only. Account verification needs test credentials; public hosting and HTTPS remain operational work. Operator replay is private. Rate limits are per gateway process. Intercepted browser fixtures do not replace full-stack verification.
 
-### 2. Service Discovery
-
-All routed services register with Eureka and are resolved by logical names such as `lb://PRODUCT-SERVICE`.
-
-### 3. Synchronous Internal Calls
-
-The platform uses direct service-to-service HTTP calls for request/response workflows that need immediate results:
-
-- `order-service -> product-service` for product pricing quotes.
-- `order-service -> inventory-service` for inventory reservation.
-- `payment-service -> order-service` for internal order validation/details.
-
-### 4. Event-Driven Workflows via Kafka
-
-Kafka is used for domain events and eventual consistency between services.
-
-### 5. Transactional Outbox
-
-Used Outbox pattern for outgoing events ,this persist outgoing events into an outbox table and publish them on a schedule. This reduces the chance of losing events between local database writes and Kafka publication.
-
-### 6. Observability
-
-- Structured JSON-style logs are shipped with Fluent Bit into Elasticsearch.
-- Traces are exported with OpenTelemetry and visualized in Jaeger.
-- The gateway generates/propagates a request ID for cross-service correlation.
-
----
-
-## Microservices Breakdown
-
-### `auth-service`
-
-Handles identity and user management.
-
-**Public endpoints**
-- `POST /auth/register`
-- `POST /auth/login`
-- `POST /auth/refresh`
-- `POST /auth/logout`
-
-**Authenticated endpoints**
-- `GET /users/me`
-- `PUT /users/me/password`
-
-**Admin endpoints**
-- `GET /users`
-
-   `ex: http://localhost:8080/users/me`
-
-**Notes**
-- Issues JWT access tokens.
-- Stores refresh tokens in an HTTP-only cookie named `refresh_token`.
-- Uses method-level authorization for authenticated/admin-only operations.
-
-### `product-service`
-
-Owns the catalog and pricing logic.
-
-**Public endpoints**
-- `GET /products`
-- `GET /products/{productId}`
-- `GET /products/search/{name}`
-
-**Admin endpoints**
-- `POST /admin/products`
-- `PUT /admin/products/{productId}`
-- `DELETE /admin/products/{productId}`
-
-**Internal endpoints**
-- `POST /internal/products/quote`
-
-**Notes**
-- Publishes `product.created` and `product.deleted` events.
-- Uses Redis caching for product-by-id, paginated product listing, and search results.
-- Supports internal pricing quotes so orders can be created from authoritative catalog pricing.
-
-### `order-service`
-
-Coordinates order placement and state transitions.
-
-**Authenticated endpoints**
-- `POST /orders`
-- `GET /orders`
-- `GET /orders/{orderId}`
-- `POST /orders/cancel/{orderId}`
-
-### 5. Inventory Service
-
-* Listens to `order.created`, `order.cacelled`
-* Validates stock, Releases reserved stock
-* Emits `inventory.reserved` or `inventory.failed`
-
-### 6. Payment Service
-
-- `POST /payments/pay/{orderId}`
-- `POST /payments/webhook`
-- Emits Payment status to Order-Servia through events.
-- Processing refunds.
-
-## Event Flow (Kafka)
-
-1. Order Created
-2. Inventory Check
-3. Order Confirmation / Cancellation
-
-
-## Key Design Concepts Used
-
-* Event-driven architecture
-* Loose coupling
-* Fault tolerance
-* Centralized authentication
-* Distributed system communication
-
-## Running with Docker Compose
-
-1. Create a `.env` file in the repository root:
-
-   ```env
-   POSTGRES_USER=postgres
-   POSTGRES_PASSWORD=admin
-   JWT_SECRET=replace-with-a-secure-base64-secret
-   ```
-2. Build and start all services:
-
-   ```bash
-   docker compose up --build
-   ```
-
-3. Access:
-   - Gateway: `http://localhost:8080`
-   - Eureka dashboard: `http://localhost:8761`
-   - Kibana dashboard: `http://localhost:5601`
-   - Jaeger dashboard: `http://localhost:16686`
+Previous README text, including pre-existing local edits, is retained in [the earlier README](docs/previous-readme.md).
