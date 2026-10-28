@@ -45,4 +45,13 @@ class SchemaIT {
   org.mockito.Mockito.when(stripe.refund(payment.paymentId(),"pi_1")).thenReturn(mapper.readTree("{\"id\":\"re_1\",\"status\":\"succeeded\"}"));service.refundPending(payment.paymentId());service.refundPending(payment.paymentId());
   assertEquals("REFUNDED",payments.findByPaymentId(payment.paymentId()).orElseThrow().getStatus().name());org.mockito.Mockito.verify(stripe,org.mockito.Mockito.times(1)).refund(payment.paymentId(),"pi_1");
  }
+
+ @Test void failedRefundCanStartOneNewAttempt() throws Exception {
+  jdbc.execute("truncate payments,outbox_events,processed_events restart identity");
+  var payment=new com.nithingodugu.ecommerce.paymentservice.domain.entity.Payment();payment.setPaymentId("refund-payment");payment.setOrderId("refund-order");payment.setAmount(new java.math.BigDecimal("1.00"));payment.setStatus(com.nithingodugu.ecommerce.paymentservice.domain.enums.PaymentStatus.REFUND_PENDING);payment.setProviderReference("pi_retry");payments.saveAndFlush(payment);
+  org.mockito.Mockito.when(stripe.refund("refund-payment","pi_retry")).thenReturn(mapper.readTree("{\"id\":\"re_failed\",\"status\":\"failed\"}"));service.refundPending("refund-payment");assertEquals("REFUND_FAILED",payments.findByPaymentId("refund-payment").orElseThrow().getStatus().name());
+  service.retryFailedRefund("refund-payment");
+  org.mockito.Mockito.when(stripe.refund("refund-payment-retry-1","pi_retry")).thenReturn(mapper.readTree("{\"id\":\"re_succeeded\",\"status\":\"succeeded\"}"));service.refundPending("refund-payment");service.refundPending("refund-payment");
+  assertEquals("REFUNDED",payments.findByPaymentId("refund-payment").orElseThrow().getStatus().name());org.mockito.Mockito.verify(stripe,org.mockito.Mockito.times(1)).refund("refund-payment-retry-1","pi_retry");
+ }
 }
