@@ -29,7 +29,7 @@ public class HeaderAuthenticationFilter extends OncePerRequestFilter {
             HttpServletResponse response,
             FilterChain chain
     ) throws IOException, ServletException {
-        String path = request.getServletPath();
+        String path = resolvePath(request);
         if (path.startsWith("/actuator/health")) {
             chain.doFilter(request, response);
             return;
@@ -69,5 +69,13 @@ public class HeaderAuthenticationFilter extends OncePerRequestFilter {
         }
 
         chain.doFilter(request, response);
+    }
+
+    private String resolvePath(HttpServletRequest request) {
+        String path = request.getServletPath();
+        if (path == null || path.isEmpty()) {
+            path = request.getRequestURI();
+        }
+        return path == null ? "" : path;
     }
 }
