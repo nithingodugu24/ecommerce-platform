@@ -4,68 +4,78 @@ import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import lombok.extern.slf4j.Slf4j;
-import net.logstash.logback.argument.StructuredArguments;
-import org.slf4j.MDC;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
-import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
 
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
 import java.util.List;
 import java.util.UUID;
 
-@Slf4j
 @Component
 public class HeaderAuthenticationFilter extends OncePerRequestFilter {
+
+    @Value("${security.internal-key}")
+    private String internalKey;
 
     @Override
     protected void doFilterInternal(
             HttpServletRequest request,
             HttpServletResponse response,
-            FilterChain filterChain
-    )
-            throws ServletException, IOException {
-        String userIdHeader = request.getHeader("X-USER-ID");
-        String userRole = request.getHeader("X-USER-ROLE");
-
-        try {
-            if (userIdHeader != null && userRole != null) {
-                List<GrantedAuthority> authorities = List.of(
-                        new SimpleGrantedAuthority("ROLE_" + userRole)
-                );
-
-                UUID userId = UUID.fromString(userIdHeader);
-
-                UsernamePasswordAuthenticationToken auth =
-                        new UsernamePasswordAuthenticationToken(
-                                userId,
-                                null,
-                                authorities
-                        );
-
-                SecurityContextHolder.getContext().setAuthentication(auth);
-
-                MDC.put("userId", userId.toString());
-                MDC.put("userRole", userRole);
-            }
-
-            filterChain.doFilter(request, response);
-
-
-        } catch (Exception e) {
-
-            log.warn("Invalid userId in header",
-                    StructuredArguments.kv("userIdHeader", userIdHeader),
-                    StructuredArguments.kv("error", e.getMessage())
-                    );
-            filterChain.doFilter(request, response);
-        } finally {
-            MDC.remove("userId");
-            MDC.remove("userRole");
+            FilterChain chain
+    ) throws IOException, ServletException {
+        String path = resolvePath(request);
+        if (path.startsWith("/actuator/health")) {
+            chain.doFilter(request, response);
+            return;
         }
+
+        String supplied = request.getHeader("X-Internal-Key");
+        String authHeader = request.getHeader("Authorization");
+        if (path.equals("/actuator/prometheus") && authHeader != null && authHeader.startsWith("Bearer ")) {
+            supplied = authHeader.substring(7);
+        }
+
+        if (internalKey == null || internalKey.isBlank() || supplied == null
+                || !MessageDigest.isEqual(
+                        internalKey.getBytes(StandardCharsets.UTF_8),
+                        supplied.getBytes(StandardCharsets.UTF_8))) {
+            response.sendError(HttpServletResponse.SC_UNAUTHORIZED, "Unauthorized caller");
+            return;
+        }
+
+        String id = request.getHeader("X-USER-ID");
+        String role = request.getHeader("X-USER-ROLE");
+        if (id != null && !id.isBlank() && role != null && !role.isBlank()) {
+            UUID principal;
+            try {
+                principal = UUID.fromString(id.trim());
+            } catch (IllegalArgumentException ex) {
+                response.sendError(HttpServletResponse.SC_UNAUTHORIZED, "Invalid user identifier");
+                return;
+            }
+            String normalizedRole = role.startsWith("ROLE_") ? role : "ROLE_" + role;
+            UsernamePasswordAuthenticationToken auth = new UsernamePasswordAuthenticationToken(
+                    principal,
+                    null,
+                    List.of(new SimpleGrantedAuthority(normalizedRole))
+            );
+            SecurityContextHolder.getContext().setAuthentication(auth);
+        }
+
+        chain.doFilter(request, response);
+    }
+
+    private String resolvePath(HttpServletRequest request) {
+        String path = request.getServletPath();
+        if (path == null || path.isEmpty()) {
+            path = request.getRequestURI();
+        }
+        return path == null ? "" : path;
     }
 }

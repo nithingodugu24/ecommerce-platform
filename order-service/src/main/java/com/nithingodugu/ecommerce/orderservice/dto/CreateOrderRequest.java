@@ -1,17 +1,8 @@
 package com.nithingodugu.ecommerce.orderservice.dto;
-
-import jakarta.validation.Valid;
-import jakarta.validation.constraints.NotBlank;
-import jakarta.validation.constraints.NotEmpty;
-import jakarta.validation.constraints.NotNull;
-
-import java.util.List;
-import java.util.UUID;
-
 public record CreateOrderRequest(
-
-        @NotEmpty(message = "Item list cannot be empty")
-        @Valid
-        List<OrderItemRequest> items
+ @jakarta.validation.constraints.NotEmpty @jakarta.validation.constraints.Size(max=100) java.util.List<@jakarta.validation.Valid OrderItemRequest> items,
+ @jakarta.validation.constraints.Size(max=100) String idempotencyKey,
+ @jakarta.validation.Valid ShippingAddress address
 ) {
+ public CreateOrderRequest(java.util.List<OrderItemRequest> items) { this(items,null,null); }
 }

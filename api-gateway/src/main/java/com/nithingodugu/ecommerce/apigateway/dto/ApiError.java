@@ -1,7 +1,6 @@
 package com.nithingodugu.ecommerce.apigateway.dto;
 
 import lombok.Builder;
-import lombok.Getter;
 
 import java.time.Instant;
 

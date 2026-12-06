@@ -9,6 +9,7 @@ import org.springframework.security.config.annotation.method.configuration.Enabl
 
 @EnableKafka
 @EnableFeignClients
+@org.springframework.boot.persistence.autoconfigure.EntityScan("com.nithingodugu.ecommerce.paymentservice")
 @SpringBootApplication
 @EnableScheduling
 @EnableMethodSecurity

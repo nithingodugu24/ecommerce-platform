@@ -10,6 +10,7 @@ import org.springframework.security.config.annotation.method.configuration.Enabl
 @EnableKafka
 @EnableFeignClients
 @EnableMethodSecurity
+@org.springframework.boot.persistence.autoconfigure.EntityScan("com.nithingodugu.ecommerce.orderservice")
 @SpringBootApplication
 @EnableScheduling
 public class OrderServiceApplication {

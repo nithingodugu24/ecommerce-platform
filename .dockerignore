@@ -1,0 +1,17 @@
+.git
+.env
+**/.env
+**/.env.*
+!.env.example
+.local
+**/target
+**/node_modules
+**/logs
+**/*.log
+**/.idea
+**/*.iml
+frontend
+docs
+scripts
+playwright-report
+test-results

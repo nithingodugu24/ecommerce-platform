@@ -1,19 +1,21 @@
 package com.nithingodugu.ecommerce.authservice.service.impl;
 
-
 import com.nithingodugu.ecommerce.authservice.Util.Mappers;
 import com.nithingodugu.ecommerce.authservice.domain.entity.User;
+import com.nithingodugu.ecommerce.authservice.domain.enums.UserStatus;
 import com.nithingodugu.ecommerce.authservice.dto.ChangePasswordRequest;
 import com.nithingodugu.ecommerce.authservice.dto.UserProfileResponse;
+import com.nithingodugu.ecommerce.authservice.exceptions.UserNotFoundException;
+import com.nithingodugu.ecommerce.authservice.repository.RefreshTokenRepository;
 import com.nithingodugu.ecommerce.authservice.repository.UserRepository;
 import com.nithingodugu.ecommerce.authservice.service.UserService;
-import jakarta.transaction.Transactional;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.apache.catalina.mapper.Mapper;
 import org.springframework.security.authentication.BadCredentialsException;
+import org.springframework.security.authentication.DisabledException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.util.UUID;
 
@@ -27,51 +29,50 @@ public class UserServiceImpl implements UserService {
 
     private final Mappers mappers;
     private final UserRepository userRepository;
+    private final RefreshTokenRepository refreshTokens;
     private final PasswordEncoder passwordEncoder;
 
     @Override
+    @Transactional(readOnly = true)
     public UserProfileResponse getProfile(UUID userId) {
+        log.debug("Get profile attempt", kv("userId", userId));
 
-        log.debug("Get Profile attempt");
-
-        User user = userRepository.findById(userId).orElseThrow(
-                ()-> {
-                    log.warn("Get profile failed",
-                            kv("reason", "USER_NOT_FOUND")
-                    );
-                    return  new RuntimeException("User not found");
-                }
-        );
-
-        log.debug("Get profile success");
+        User user = userRepository.findById(userId)
+                .orElseThrow(() -> {
+                    log.warn("Get profile failed", kv("userId", userId), kv("reason", "USER_NOT_FOUND"));
+                    return new UserNotFoundException("User not found");
+                });
 
         return mappers.mapUserToUserProfileResponse(user);
     }
 
     @Override
     public void changePassword(UUID userId, ChangePasswordRequest request) {
+        log.info("Change password attempt", kv("userId", userId));
 
-        log.info("Change Password attempt");
+        User user = userRepository.findById(userId)
+                .orElseThrow(() -> {
+                    log.warn("Change password failed", kv("userId", userId), kv("reason", "USER_NOT_FOUND"));
+                    return new UserNotFoundException("User not found");
+                });
 
-        User user = userRepository.findById(userId).orElseThrow(
-                ()-> {
-                    log.warn("Change Password failed",
-                            kv("reason", "USER_NOT_FOUND")
-                    );
-                    return new RuntimeException("User not found");
-                }
-        );
+        if (user.getStatus() != UserStatus.ACTIVE) {
+            throw new DisabledException("Your account is not active");
+        }
 
-        if (!passwordEncoder.matches(request.oldPassword(), user.getPassword())){
-            log.warn("Change Password failed",
-                    kv("reason", "PASSWORD_MISMATCH")
-            );
-            throw new BadCredentialsException("Invalid Old Password");
+        if (!passwordEncoder.matches(request.oldPassword(), user.getPassword())) {
+            log.warn("Change password failed", kv("userId", userId), kv("reason", "PASSWORD_MISMATCH"));
+            throw new BadCredentialsException("Current password is incorrect");
+        }
+
+        if (passwordEncoder.matches(request.newPassword(), user.getPassword())) {
+            throw new IllegalArgumentException("New password must be different from the current password");
         }
 
         user.changePassword(passwordEncoder.encode(request.newPassword()));
         userRepository.save(user);
+        refreshTokens.revokeForUser(userId);
 
-        log.info("Change Password success");
+        log.info("Change password success", kv("userId", userId));
     }
 }

@@ -12,7 +12,8 @@ public record OrderResponse(
         String status,
         BigDecimal totalAmount,
         List<OrderItemResponse> items,
-        Instant createdAt
+        Instant createdAt,
+        String deliveryAddress
 
 ) {
 }

@@ -4,13 +4,9 @@ import com.nithingodugu.ecommerce.productservice.dto.PageResponse;
 import com.nithingodugu.ecommerce.productservice.dto.ProductResponseDto;
 import com.nithingodugu.ecommerce.productservice.service.ProductService;
 import lombok.RequiredArgsConstructor;
-import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.http.ResponseEntity;
-import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.PathVariable;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.bind.annotation.*;
 
 @RestController
 @RequestMapping("/products")
@@ -20,23 +16,24 @@ public class ProductsController {
     private final ProductService productService;
 
     @GetMapping("")
-    public ResponseEntity<PageResponse<ProductResponseDto>> getProducts(Pageable pageable){
-
-        PageResponse<ProductResponseDto> products = productService.getProducts(pageable);
-
-        return ResponseEntity.ok(products);
+    public ResponseEntity<PageResponse<ProductResponseDto>> getProducts(
+            Pageable pageable,
+            @RequestParam(defaultValue = "") String category
+    ) {
+        return ResponseEntity.ok(productService.findPublic(category, "", pageable));
     }
 
     @GetMapping("/{productId}")
-    public ResponseEntity<ProductResponseDto> getProduct(@PathVariable String productId){
+    public ResponseEntity<ProductResponseDto> getProduct(@PathVariable String productId) {
         return ResponseEntity.ok(productService.getProductById(productId));
     }
 
     @GetMapping("/search/{name}")
-    public ResponseEntity<PageResponse<ProductResponseDto>> getProductsByName(@PathVariable String name, Pageable pageable){
-
-        PageResponse<ProductResponseDto> products = productService.getProductsByName(name, pageable);
-
-        return ResponseEntity.ok(products);
+    public ResponseEntity<PageResponse<ProductResponseDto>> getProductsByName(
+            @PathVariable String name,
+            Pageable pageable,
+            @RequestParam(defaultValue = "") String category
+    ) {
+        return ResponseEntity.ok(productService.findPublic(category, name, pageable));
     }
 }

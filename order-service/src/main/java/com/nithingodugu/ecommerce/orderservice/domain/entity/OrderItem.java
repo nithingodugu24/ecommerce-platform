@@ -23,7 +23,8 @@ public class OrderItem {
 
     private String productName;
 
-    private Double price;
+    @Column(precision=19, scale=2)
+    private java.math.BigDecimal price;
 
     private Integer quantity;
 

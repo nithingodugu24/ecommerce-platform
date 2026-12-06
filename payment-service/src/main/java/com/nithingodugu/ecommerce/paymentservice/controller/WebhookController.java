@@ -1,24 +1,25 @@
 package com.nithingodugu.ecommerce.paymentservice.controller;
 
-import com.nithingodugu.ecommerce.paymentservice.dto.PaymentWebhookRequest;
 import com.nithingodugu.ecommerce.paymentservice.service.PaymentService;
 import lombok.RequiredArgsConstructor;
-import org.springframework.http.ResponseEntity;
-import org.springframework.web.bind.annotation.PostMapping;
-import org.springframework.web.bind.annotation.RequestBody;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RestController;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.bind.annotation.*;
 
 @RestController
-@RequestMapping("/payments/webhook")
 @RequiredArgsConstructor
 public class WebhookController {
 
-    public final PaymentService paymentService;
+    private final PaymentService service;
 
-    @PostMapping("")
-    public ResponseEntity<Void> handleWebhook(@RequestBody PaymentWebhookRequest request){
-        paymentService.handleWebhook(request);
-        return ResponseEntity.accepted().build();
+    @PostMapping("/payments/webhook")
+    @ResponseStatus(HttpStatus.ACCEPTED)
+    public void webhook(
+            @RequestBody byte[] rawBody,
+            @RequestHeader(value = "Stripe-Signature", required = false) String signature
+    ) {
+        if (signature == null || signature.isBlank()) {
+            throw new IllegalArgumentException("Missing Stripe-Signature header");
+        }
+        service.handleProviderWebhook(rawBody, signature);
     }
 }

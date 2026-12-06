@@ -7,16 +7,23 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.stereotype.Repository;
 
 import java.util.List;
+import java.util.Optional;
 
 @Repository
 public interface OutboxEventRepository extends JpaRepository<OutboxEvent, Long> {
 
-    @Query("""
-SELECT o FROM OutboxEvent o
-WHERE o.status = :status
-AND o.retryCount < 5
-ORDER BY o.createdAt ASC
-LIMIT 100
-            """)
-    List<OutboxEvent> findTop100PendingEvents(OutboxStatus status);
+    @Query(
+            value = """
+                    select * from outbox_events
+                    where status in ('PENDING', 'PROCESSING')
+                      and (next_attempt_at is null or next_attempt_at <= now())
+                    order by id
+                    limit 1
+                    for update skip locked
+                    """,
+            nativeQuery = true
+    )
+    Optional<OutboxEvent> claimNext();
+
+    List<OutboxEvent> findTop100ByStatusOrderByCreatedAtDesc(OutboxStatus status);
 }

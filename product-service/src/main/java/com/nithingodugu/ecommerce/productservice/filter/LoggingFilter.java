@@ -21,10 +21,17 @@ public class LoggingFilter extends OncePerRequestFilter implements Ordered {
 
     private static final String REQUEST_ID_HEADER = "X-Request-ID";
 
+    @Override
+    public int getOrder() {
+        return Ordered.HIGHEST_PRECEDENCE;
+    }
 
     @Override
-    protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain filterChain) throws ServletException, IOException {
-
+    protected void doFilterInternal(
+            HttpServletRequest request,
+            HttpServletResponse response,
+            FilterChain filterChain
+    ) throws ServletException, IOException {
         long startTime = System.currentTimeMillis();
 
         String requestId = request.getHeader(REQUEST_ID_HEADER);
@@ -33,28 +40,20 @@ public class LoggingFilter extends OncePerRequestFilter implements Ordered {
         }
 
         MDC.put("requestId", requestId);
-
         response.setHeader(REQUEST_ID_HEADER, requestId);
 
         try {
-            log.debug("Incoming request",
-                    kv("method", request.getMethod()),
-                    kv("path", request.getRequestURI())
-            );
-
             filterChain.doFilter(request, response);
-
         } finally {
-
             long duration = System.currentTimeMillis() - startTime;
-            int  status   = response.getStatus();
+            int status = response.getStatus();
 
             if (duration > 2000) {
                 log.warn("Slow request detected",
                         kv("method", request.getMethod()),
                         kv("path", request.getRequestURI()),
                         kv("durationMs", duration));
-            }else if (status >= 500) {
+            } else if (status >= 500) {
                 log.error("Request completed",
                         kv("method", request.getMethod()),
                         kv("path", request.getRequestURI()),
@@ -74,13 +73,7 @@ public class LoggingFilter extends OncePerRequestFilter implements Ordered {
                         kv("durationMs", duration));
             }
 
-
             MDC.remove("requestId");
         }
-    }
-
-    @Override
-    public int getOrder() {
-        return Ordered.LOWEST_PRECEDENCE;
     }
 }

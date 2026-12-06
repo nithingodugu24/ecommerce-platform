@@ -1,54 +1,37 @@
 server:
   port: ${SERVER_PORT:8001}
-
 spring:
   application:
     name: product-service
-
-  datasource  :
+  datasource:
     url: ${SPRING_DATASOURCE_URL}
     username: ${SPRING_DATASOURCE_USERNAME}
     password: ${SPRING_DATASOURCE_PASSWORD}
-
   reactor:
     context-propagation: auto
-
   jpa:
     hibernate:
-      ddl-auto: update
+      ddl-auto: validate
     show-sql: false
     properties:
       hibernate:
         format_sql: true
   sql:
     init:
-      mode:
-        never
-      data-locations:
-        classpath:data.sql
-
+      mode: never
   kafka:
-    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS}
-
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
   cache:
     type: redis
-
   data:
     redis:
-      host: ${SPRING_DATA_REDIS_HOST}
-      port: ${SPRING_DATA_REDIS_PORT}
-
-
-#spring.jpa.defer-datasource-initialization=true
-#spring.sql.init.mode=always
-#spring.sql.init.data-locations=classpath:data.sql
-
+      host: ${SPRING_DATA_REDIS_HOST:localhost}
+      port: ${SPRING_DATA_REDIS_PORT:6379}
 eureka:
   client:
     fetch-registry: false
     service-url:
-      defaultZone: http://${EUREKA_SERVICE_URL}/eureka
-
+      defaultZone: http://${EUREKA_SERVICE_URL:localhost:8761}/eureka
 management:
   tracing:
     enabled: true
@@ -73,4 +56,13 @@ management:
     tracing:
       export:
         otlp:
-          endpoint: http://${JAEGER_SERVICE_URL}/v1/traces
+          endpoint: http://${JAEGER_SERVICE_URL:localhost:4318}/v1/traces
+security.internal-key: ${INTERNAL_SERVICE_KEY}
+
+spring.data.web.pageable.max-page-size: 100
+
+management.endpoints.web.exposure.include: health,prometheus
+
+management.endpoint.health.probes.enabled: true
+
+spring.jpa.open-in-view: false

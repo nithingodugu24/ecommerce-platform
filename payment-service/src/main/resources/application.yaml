@@ -4,37 +4,61 @@ server:
 spring:
   application:
     name: payment-service
-
   datasource:
     url: ${SPRING_DATASOURCE_URL}
     username: ${SPRING_DATASOURCE_USERNAME}
     password: ${SPRING_DATASOURCE_PASSWORD}
-
   jpa:
+    open-in-view: false
     hibernate:
-      ddl-auto: update
+      ddl-auto: validate
     show-sql: false
     properties:
       hibernate:
         format_sql: true
-
   kafka:
-    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS}
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
     consumer:
       group-id: payment-group
+  sql:
+    init:
+      mode: never
+  cloud:
+    openfeign:
+      client:
+        config:
+          default:
+            connectTimeout: 3000
+            readTimeout: 5000
 
+security:
+  internal-key: ${INTERNAL_SERVICE_KEY}
+
+stripe:
+  secret-key: ${STRIPE_SECRET_KEY:}
+  webhook-secret: ${STRIPE_WEBHOOK_SECRET:}
+  api-base-url: ${STRIPE_API_BASE_URL:https://api.stripe.com/v1}
+  currency: ${STRIPE_CURRENCY:inr}
 
 eureka:
   client:
     fetch-registry: true
     service-url:
-      defaultZone: http://${EUREKA_SERVICE_URL}/eureka
+      defaultZone: http://${EUREKA_SERVICE_URL:localhost:8761}/eureka
 
 management:
+  endpoints:
+    web:
+      exposure:
+        include: health,prometheus
+  endpoint:
+    health:
+      probes:
+        enabled: true
   tracing:
     enabled: true
     sampling:
-      probability: 1.0
+      probability: ${TRACING_SAMPLING_PROBABILITY:1.0}
     propagation:
       type: w3c
     export:
@@ -54,7 +78,7 @@ management:
     tracing:
       export:
         otlp:
-          endpoint: http://${JAEGER_SERVICE_URL}/v1/traces
+          endpoint: http://${JAEGER_SERVICE_URL:localhost:4318}/v1/traces
 
 resilience4j:
   circuitbreaker:
@@ -63,3 +87,6 @@ resilience4j:
         slidingWindowSize: 10
         failureRateThreshold: 50
         waitDurationInOpenState: 10s
+        ignoreExceptions:
+          - feign.FeignException.BadRequest
+          - feign.FeignException.NotFound

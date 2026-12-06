@@ -20,12 +20,12 @@ public class PaymentsController {
             @AuthenticationPrincipal String userId,
             @PathVariable String orderId
     ){
-        return paymentService.pay(userId, orderId);
+        return paymentService.pay(orderId, userId);
     }
 
     @GetMapping("/{paymentId}")
-    private PaymentCreateResponse getPayment(@PathVariable String paymentId){
-        return paymentService.getPayment(paymentId);
+    public PaymentCreateResponse getPayment(@PathVariable String paymentId, @AuthenticationPrincipal String userId){
+        return paymentService.getPayment(paymentId, userId);
     }
 
 }

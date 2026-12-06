@@ -23,7 +23,7 @@ public class AdminController {
     @PostMapping("/{productId}")
     public InventoryResponseDto updateInventory(
             @PathVariable String productId,
-            @RequestBody InventoryUpdateRequestDto request
+            @jakarta.validation.Valid @RequestBody InventoryUpdateRequestDto request
     ){
         return inventoryService.updateInventory(productId, request);
     }

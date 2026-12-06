@@ -17,7 +17,7 @@ public class InventoryReservationsController {
     private final InventoryService inventoryService;
 
     @PostMapping("")
-    public InventoryReservationResponse reservation(@RequestBody InventoryReservationRequest request){
+    public InventoryReservationResponse reservation(@jakarta.validation.Valid @RequestBody InventoryReservationRequest request){
         return inventoryService.reservation(request);
     }
 

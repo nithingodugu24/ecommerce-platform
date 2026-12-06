@@ -27,9 +27,11 @@ public class KafkaEventPublisher {
             String topic,
             String key,
             String payload,
-            String requestId
+            String requestId, String eventId
     ) {
         ProducerRecord<String, String> record = new ProducerRecord<>(topic, key, payload);
+        record.headers().add("eventId", eventId.getBytes(StandardCharsets.UTF_8));
+        record.headers().add("schemaVersion", "1".getBytes(StandardCharsets.UTF_8));
 
         if (requestId != null && !requestId.isBlank()) {
             record.headers().add("requestId", requestId.getBytes(StandardCharsets.UTF_8));

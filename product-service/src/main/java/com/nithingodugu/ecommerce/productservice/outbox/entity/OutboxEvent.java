@@ -47,6 +47,7 @@ public class OutboxEvent {
     private Instant createdAt;
 
     private Instant processedAt;
+    private Instant nextAttemptAt;
 
     private int retryCount = 0;
 }

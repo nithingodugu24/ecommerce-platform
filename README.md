@@ -1,220 +1,125 @@
+# E-Commerce Platform
 
-# E-Commerce Platform (Microservices)
+A distributed e-commerce platform built with Java 17, Spring Boot, PostgreSQL, Apache Kafka, Redis, and React. It implements authoritative pricing, atomic stock reservation, idempotent checkout, a leased transactional outbox, signed Stripe test-mode webhooks, refund reconciliation, and end-to-end observability.
 
-A robust, scalable E-commerce Backend Based System built with **Spring Boot** and designed using modern architecture.
+## Architecture
 
-## Architecture Overview
+```mermaid
+flowchart LR
+  UI["React Storefront (Nginx)"] --> GW["API Gateway"]
+  GW --> AUTH["Auth Service"]
+  GW --> PROD["Product Service"]
+  GW --> CART["Cart Service"]
+  GW --> ORD["Order Service"]
+  GW --> PAY["Payment Service"]
+  GW -. "service discovery" .-> EUR["Discovery Service (Eureka)"]
 
-This project follows **Microservices Architecture** with the following core components:
+  CART -- "Feign (pricing, order)" --> PROD
+  CART -- "Feign" --> ORD
+  ORD -- "Feign (pricing, reserve)" --> PROD
+  ORD -- "Feign" --> INV["Inventory Service"]
+  PAY -- "Feign (order lookup)" --> ORD
+  PAY -- "Checkout & refunds" --> STRIPE["Stripe (Test Mode)"]
 
-- **api-gateway**: Single entry for external clients (port `8080`).
-- **discovery-service**: Eureka service registry (port `8761`).
-- **auth-service**: Authentication and user management (internal port `8000`).
-- **product-service**: Product catalog operations with redis cached (internal port `8001`).
-- **order-service**: Order placement and order workflows (internal port `8002`).
-- **inventory-service**: Inventory stock and updates (internal port `8003`).
-- **payment-service**: Payments, Webhook processing and refunds (internal port `8004`).
-- **Centralized request logging** Fluent Bit + Elasticsearch + Kibana.
-- **Distributed Tracing** with Opentelemetry and Jaeger 
-- **common-lib**: Shared Java library module.
----
-
-## Architecture Overview
-```
-                          Client
-                            ↓
-                        API Gateway
-                            ↓
--------------------------------------------------------
-| Auth | User | Product | Order | Payment | Inventory |
--------------------------------------------------------
-                ↓               ↑        
-                ------Kafka------
+  PROD <--> REDIS["Redis Cache"]
+  PROD <--> KAFKA["Apache Kafka"]
+  ORD <--> KAFKA
+  INV <--> KAFKA
+  PAY <--> KAFKA
 ```
 
-Each service has:
+| Service | Responsibility |
+| --- | --- |
+| `api-gateway` | JWT verification, trusted identity header injection, per-IP rate limiting, CORS, request ID propagation, and routing |
+| `discovery-service` | Eureka service registry with actuator health probes |
+| `auth-service` | User registration, RBAC (`USER` / `ADMIN`), BCrypt credentials, rotating HTTP-only refresh tokens, and account status management |
+| `product-service` | Product catalog, authoritative batch pricing, Redis read-through caching with PostgreSQL fallback, and catalog lifecycle events |
+| `cart-service` | User-scoped carts, duplicate item merging, price snapshots, and checkout orchestration |
+| `inventory-service` | Atomic stock reservation, finalization, release, and expired reservation cleanup |
+| `order-service` | Durable checkout intent, idempotent order creation, state machine transitions, cancellation, and unpaid order expiry |
+| `payment-service` | Stripe test-mode Checkout Sessions, raw-body HMAC webhook verification, idempotent payment tracking, and automated refund reconciliation |
+| `common-lib` | Shared DTOs, Kafka topic constants, event contracts, and unified `ApiError` responses |
+| `frontend` | React + Vite + Tailwind storefront with guest-to-user cart merge, checkout, payment status polling, order management, account settings, and admin console |
 
-* Independent database
-* Independent business logic
-* REST APIs
-* Role-based access control
-* Logging & Tracing
----
+Each business service owns an isolated PostgreSQL database managed with Flyway migrations. State changes and outgoing domain events are persisted atomically via a transactional outbox, while Kafka consumers enforce idempotency through transactional inbox markers and dead-letter topics (`.DLT`).
 
-## Project Structure
+Detailed guides: [Architecture & Design](docs/architecture.md) | [Operations & Recovery](docs/operations.md) | [Catalog Baseline](docs/benchmarks/README.md)
 
-```text
-.
-├── api-gateway/
-├── auth-service/
-├── common-lib/
-├── discovery-service/
-├── inventory-service/
-├── order-service/
-├── product-service/
-├── payment-service/
-└── docker-compose.yml
+## Quick Start
+
+Prerequisites: JDK 17+, Maven 3.9+, Node 22+, Docker with Linux containers, and PowerShell 7 (Windows) or Bash (Linux/macOS).
+
+```powershell
+# Windows (PowerShell)
+./scripts/setup.ps1
 ```
 
-## Tech Stack
+```bash
+# Linux / macOS
+./scripts/setup.sh
+```
 
-| Layer                       | Technology            |
-| --------------------------- | --------------------- |
-| Backend                     | Spring Boot           |
-| Security                    | Spring Security + JWT |
-| Service Discovery           | Eureka                |
-| API Gateway                 | Spring Cloud Gateway  |
-| Inter-Service Communication | OpenFeign             |
-| Async Communication         | Apache Kafka          |
-| Database                    | PostgreSQL            |
-| Caching                     | Redis                 |
-| Containerization            | Docker                |
-| Logging                     | FluentBit, ELS, Kibana|
-| Tracing.                    | Otel, Jaeger          |
-| Build Tool                  | Maven                 |
+The setup script generates strong local secrets in an ignored `.env` file without overwriting existing configuration. Optionally set `DEMO_SEED_ENABLED=true` and Stripe test keys (`STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`) in `.env`.
 
-## Key Architectural Patterns
+Start the platform:
 
-### 1. API Gateway
+```bash
+docker compose -p ecommerce up --build -d
+```
 
-The API Gateway is the single public entry point. It:
+- Storefront: `http://localhost:3000`
+- API Gateway: `http://localhost:8080`
 
-- Validates JWT access tokens.
-- Allows public access only to configured public endpoints.
-- Blocks `/admin/**` routes unless the token carries the `ADMIN` role.
-- Adds `X-USER-ID`, `X-USER-ROLE` headers before forwarding requests.
+When `DEMO_SEED_ENABLED=true`, initial sample products and an admin account (`admin@example.test`, password in `.env`) are seeded on startup. Inventory becomes available once the product creation events are processed by `inventory-service`.
 
-### 2. Service Discovery
+To include Prometheus, Grafana, Jaeger, Fluent Bit, Elasticsearch, and Kibana:
 
-All routed services register with Eureka and are resolved by logical names such as `lb://PRODUCT-SERVICE`.
+```bash
+docker compose -p ecommerce -f docker-compose.yml -f docker-compose.observability.yml --profile observability up --build -d
+```
 
-### 3. Synchronous Internal Calls
+For frontend hot-reload development:
 
-The platform uses direct service-to-service HTTP calls for request/response workflows that need immediate results:
+```bash
+cd frontend
+npm ci
+npm run dev
+```
 
-- `order-service -> product-service` for product pricing quotes.
-- `order-service -> inventory-service` for inventory reservation.
-- `payment-service -> order-service` for internal order validation/details.
+Vite proxies API traffic to `http://localhost:8080`. Access tokens remain in memory and refresh tokens are stored in `HttpOnly` cookies.
 
-### 4. Event-Driven Workflows via Kafka
+## Verification
 
-Kafka is used for domain events and eventual consistency between services.
+Run the full backend unit and integration test suite (Flyway schema validation, PostgreSQL concurrency and outbox recovery, Embedded Kafka consumer & DLT delivery, and security filters):
 
-### 5. Transactional Outbox
+```bash
+mvn -B -ntp -Pintegration verify
+```
 
-Used Outbox pattern for outgoing events ,this persist outgoing events into an outbox table and publish them on a schedule. This reduces the chance of losing events between local database writes and Kafka publication.
+Integration tests start PostgreSQL containers automatically via Testcontainers, or use an isolated local PostgreSQL cluster when `TEST_DATABASE_URL` is configured (see [docs/operations.md](docs/operations.md)).
 
-### 6. Observability
+Run frontend lint, unit tests, production build, and Playwright end-to-end tests across desktop and mobile viewports:
 
-- Structured JSON-style logs are shipped with Fluent Bit into Elasticsearch.
-- Traces are exported with OpenTelemetry and visualized in Jaeger.
-- The gateway generates/propagates a request ID for cross-service correlation.
+```bash
+cd frontend
+npm ci
+npm run lint
+npm test
+npm run build
+npx playwright install chromium
+npm run test:e2e
+```
 
----
+## Benchmarks
 
-## Microservices Breakdown
+- `node scripts/benchmark.mjs` records a closed-loop HTTP GET workload as structured JSON.
+- `scripts/checkout.k6.js` provides an optional k6 workload covering checkout retries and cancellation.
 
-### `auth-service`
+See [docs/benchmarks/README.md](docs/benchmarks/README.md) for methodology and recorded baseline measurements.
 
-Handles identity and user management.
+## Operational Scope
 
-**Public endpoints**
-- `POST /auth/register`
-- `POST /auth/login`
-- `POST /auth/refresh`
-- `POST /auth/logout`
-
-**Authenticated endpoints**
-- `GET /users/me`
-- `PUT /users/me/password`
-
-**Admin endpoints**
-- `GET /users`
-
-   `ex: http://localhost:8080/users/me`
-
-**Notes**
-- Issues JWT access tokens.
-- Stores refresh tokens in an HTTP-only cookie named `refresh_token`.
-- Uses method-level authorization for authenticated/admin-only operations.
-
-### `product-service`
-
-Owns the catalog and pricing logic.
-
-**Public endpoints**
-- `GET /products`
-- `GET /products/{productId}`
-- `GET /products/search/{name}`
-
-**Admin endpoints**
-- `POST /admin/products`
-- `PUT /admin/products/{productId}`
-- `DELETE /admin/products/{productId}`
-
-**Internal endpoints**
-- `POST /internal/products/quote`
-
-**Notes**
-- Publishes `product.created` and `product.deleted` events.
-- Uses Redis caching for product-by-id, paginated product listing, and search results.
-- Supports internal pricing quotes so orders can be created from authoritative catalog pricing.
-
-### `order-service`
-
-Coordinates order placement and state transitions.
-
-**Authenticated endpoints**
-- `POST /orders`
-- `GET /orders`
-- `GET /orders/{orderId}`
-- `POST /orders/cancel/{orderId}`
-
-### 5. Inventory Service
-
-* Listens to `order.created`, `order.cacelled`
-* Validates stock, Releases reserved stock
-* Emits `inventory.reserved` or `inventory.failed`
-
-### 6. Payment Service
-
-- `POST /payments/pay/{orderId}`
-- `POST /payments/webhook`
-- Emits Payment status to Order-Servia through events.
-- Processing refunds.
-
-## Event Flow (Kafka)
-
-1. Order Created
-2. Inventory Check
-3. Order Confirmation / Cancellation
-
-
-## Key Design Concepts Used
-
-* Event-driven architecture
-* Loose coupling
-* Fault tolerance
-* Centralized authentication
-* Distributed system communication
-
-## Running with Docker Compose
-
-1. Create a `.env` file in the repository root:
-
-   ```env
-   POSTGRES_USER=postgres
-   POSTGRES_PASSWORD=admin
-   JWT_SECRET=replace-with-a-secure-base64-secret
-   ```
-2. Build and start all services:
-
-   ```bash
-   docker compose up --build
-   ```
-
-3. Access:
-   - Gateway: `http://localhost:8080`
-   - Eureka dashboard: `http://localhost:8761`
-   - Kibana dashboard: `http://localhost:5601`
-   - Jaeger dashboard: `http://localhost:16686`
+- Local Docker Compose deploys single-node PostgreSQL, Kafka, and Redis instances for development and verification rather than multi-node high availability.
+- Payments run exclusively in Stripe test mode (`sk_test_` keys and test-mode webhooks are enforced).
+- Gateway rate limiting is tracked per gateway instance in memory.
+- Internal operator endpoints (outbox inspection/replay, failed refund retry) require trusted internal credentials and `ADMIN` identity and are intentionally excluded from public gateway routes.

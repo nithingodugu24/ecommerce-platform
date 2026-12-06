@@ -32,9 +32,11 @@ public class Product {
     private String name;
 
     private String description;
+    @Column(length=2048)
+    private String image;
 
-    @Column(nullable = false)
-    private Double price;
+    @Column(nullable = false, precision=19, scale=2)
+    private java.math.BigDecimal price;
 
     @Column(nullable = false)
     private String category;

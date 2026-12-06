@@ -19,7 +19,7 @@ public class InternalProductController {
 
     @PostMapping("/quote")
     public ProductsPricingResponse quote(
-            @RequestBody ProductsPricingRequest request
+            @jakarta.validation.Valid @RequestBody ProductsPricingRequest request
     ){
         return productService.quote(request);
     }

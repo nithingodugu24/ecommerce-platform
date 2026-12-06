@@ -9,6 +9,6 @@ public record CreateOrderRequest(
 
         @NotEmpty(message = "Item list cannot be empty")
         @Valid
-        List<OrderItemRequest> items
+        List<OrderItemRequest> items, String idempotencyKey
 ) {
 }

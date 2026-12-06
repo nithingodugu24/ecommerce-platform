@@ -11,9 +11,13 @@ import java.util.ArrayList;
 import java.util.List;
 
 @Entity
+@Table(name = "cart")
 @Getter
 @Setter
 public class Cart {
+
+    @Version
+    private Long version;
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -31,9 +35,8 @@ public class Cart {
     @UpdateTimestamp
     private LocalDateTime updatedAt;
 
-    public void addItem(CartItem item){
+    public void addItem(CartItem item) {
         item.setCart(this);
         items.add(item);
     }
-
 }
