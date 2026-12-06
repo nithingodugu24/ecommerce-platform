@@ -28,7 +28,6 @@ import com.nithingodugu.ecommerce.orderservice.outbox.entity.OutboxStatus;
 import com.nithingodugu.ecommerce.orderservice.outbox.repository.OutboxEventRepository;
 import com.nithingodugu.ecommerce.orderservice.repository.OrderRepository;
 import com.nithingodugu.ecommerce.orderservice.service.OrderService;
-import com.nithingodugu.ecommerce.orderservice.util.IdGenerator;
 import io.github.resilience4j.circuitbreaker.annotation.CircuitBreaker;
 import io.opentelemetry.api.trace.Span;
 import jakarta.transaction.Transactional;

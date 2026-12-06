@@ -1,64 +1,71 @@
 services:
-  auth-service:
-    environment:
-      MANAGEMENT_TRACING_ENABLED: 'true'
+  discovery-service:
     logging:
       driver: fluentd
       options:
-        fluentd-address: localhost:24224
-        fluentd-async: 'true'
+        fluentd-address: 127.0.0.1:24224
+        fluentd-async: "true"
+        tag: discovery-service
+  auth-service:
+    environment:
+      MANAGEMENT_TRACING_ENABLED: "true"
+    logging:
+      driver: fluentd
+      options:
+        fluentd-address: 127.0.0.1:24224
+        fluentd-async: "true"
         tag: auth-service
   product-service:
     environment:
-      MANAGEMENT_TRACING_ENABLED: 'true'
+      MANAGEMENT_TRACING_ENABLED: "true"
     logging:
       driver: fluentd
       options:
-        fluentd-address: localhost:24224
-        fluentd-async: 'true'
+        fluentd-address: 127.0.0.1:24224
+        fluentd-async: "true"
         tag: product-service
   order-service:
     environment:
-      MANAGEMENT_TRACING_ENABLED: 'true'
+      MANAGEMENT_TRACING_ENABLED: "true"
     logging:
       driver: fluentd
       options:
-        fluentd-address: localhost:24224
-        fluentd-async: 'true'
+        fluentd-address: 127.0.0.1:24224
+        fluentd-async: "true"
         tag: order-service
   inventory-service:
     environment:
-      MANAGEMENT_TRACING_ENABLED: 'true'
+      MANAGEMENT_TRACING_ENABLED: "true"
     logging:
       driver: fluentd
       options:
-        fluentd-address: localhost:24224
-        fluentd-async: 'true'
+        fluentd-address: 127.0.0.1:24224
+        fluentd-async: "true"
         tag: inventory-service
   payment-service:
     environment:
-      MANAGEMENT_TRACING_ENABLED: 'true'
+      MANAGEMENT_TRACING_ENABLED: "true"
     logging:
       driver: fluentd
       options:
-        fluentd-address: localhost:24224
-        fluentd-async: 'true'
+        fluentd-address: 127.0.0.1:24224
+        fluentd-async: "true"
         tag: payment-service
   cart-service:
     environment:
-      MANAGEMENT_TRACING_ENABLED: 'true'
+      MANAGEMENT_TRACING_ENABLED: "true"
     logging:
       driver: fluentd
       options:
-        fluentd-address: localhost:24224
-        fluentd-async: 'true'
+        fluentd-address: 127.0.0.1:24224
+        fluentd-async: "true"
         tag: cart-service
   api-gateway:
     environment:
-      MANAGEMENT_TRACING_ENABLED: 'true'
+      MANAGEMENT_TRACING_ENABLED: "true"
     logging:
       driver: fluentd
       options:
-        fluentd-address: localhost:24224
-        fluentd-async: 'true'
+        fluentd-address: 127.0.0.1:24224
+        fluentd-async: "true"
         tag: api-gateway

@@ -1,23 +1,22 @@
 services:
   postgres:
-    image: postgres:16
+    image: postgres:16.10
     restart: always
     environment:
-    - POSTGRES_USER=${POSTGRES_USER}
-    - POSTGRES_PASSWORD=${POSTGRES_PASSWORD}
-    - POSTGRES_DB=postgres
+      - POSTGRES_USER=${POSTGRES_USER}
+      - POSTGRES_PASSWORD=${POSTGRES_PASSWORD}
+      - POSTGRES_DB=postgres
     volumes:
-    - pgdata:/var/lib/postgresql/data
-    - ./db-init:/docker-entrypoint-initdb.d
+      - pgdata:/var/lib/postgresql/data
+      - ./db-init:/docker-entrypoint-initdb.d
     healthcheck:
-      test:
-      - CMD-SHELL
-      - pg_isready -U ${POSTGRES_USER} -d postgres
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d postgres"]
       interval: 5s
       timeout: 5s
-      retries: 5
+      retries: 10
     networks:
-    - ecom-network
+      - ecom-network
+
   kafka:
     image: apache/kafka:3.9.1
     restart: always
@@ -32,133 +31,137 @@ services:
       KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
       KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
       KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+    healthcheck:
+      test: ["CMD-SHELL", "/opt/kafka/bin/kafka-broker-api-versions.sh --bootstrap-server localhost:9092 >/dev/null 2>&1"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 20s
     networks:
-    - ecom-network
+      - ecom-network
+
   redis:
     image: redis:7.4.2-alpine
+    restart: always
     volumes:
-    - redis-data:/data
+      - redis-data:/data
     command: redis-server --appendonly yes
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
     networks:
-    - ecom-network
+      - ecom-network
+
   elasticsearch:
     image: docker.elastic.co/elasticsearch/elasticsearch:8.13.4
     environment:
-    - node.name=es01
-    - cluster.name=elk-cluster
-    - discovery.type=single-node
-    - bootstrap.memory_lock=true
-    - xpack.security.enabled=false
-    - xpack.security.http.ssl.enabled=false
-    - ES_JAVA_OPTS=-Xms512m -Xmx512m
+      - node.name=es01
+      - cluster.name=elk-cluster
+      - discovery.type=single-node
+      - bootstrap.memory_lock=true
+      - xpack.security.enabled=false
+      - xpack.security.http.ssl.enabled=false
+      - ES_JAVA_OPTS=-Xms512m -Xmx512m
     ulimits:
       memlock:
         soft: -1
         hard: -1
     volumes:
-    - esdata:/usr/share/elasticsearch/data
+      - esdata:/usr/share/elasticsearch/data
     ports:
-    - 127.0.0.1:9200:9200
-    - 127.0.0.1:9300:9300
+      - 127.0.0.1:9200:9200
+      - 127.0.0.1:9300:9300
     networks:
-    - ecom-network
+      - ecom-network
     healthcheck:
-      test:
-      - CMD-SHELL
-      - curl -s http://localhost:9200/_cluster/health | grep -q '"status":"green"\|"status":"yellow"'
+      test: ["CMD-SHELL", "curl -s http://localhost:9200/_cluster/health | grep -q '\"status\":\"green\"\\|\"status\":\"yellow\"'"]
       interval: 15s
       timeout: 10s
       retries: 10
     profiles:
-    - observability
+      - observability
+
   kibana:
     image: docker.elastic.co/kibana/kibana:8.13.4
     environment:
-    - ELASTICSEARCH_HOSTS=http://elasticsearch:9200
-    - XPACK_SECURITY_ENABLED=false
-    - SERVER_NAME=kibana
+      - ELASTICSEARCH_HOSTS=http://elasticsearch:9200
+      - XPACK_SECURITY_ENABLED=false
+      - SERVER_NAME=kibana
     ports:
-    - 127.0.0.1:5601:5601
+      - 127.0.0.1:5601:5601
     networks:
-    - ecom-network
+      - ecom-network
     depends_on:
       elasticsearch:
         condition: service_healthy
     healthcheck:
-      test:
-      - CMD-SHELL
-      - curl -s http://localhost:5601/api/status | grep -q '"overall":{"level":"available"'
+      test: ["CMD-SHELL", "curl -s http://localhost:5601/api/status | grep -q '\"overall\":{\"level\":\"available\"'"]
       interval: 20s
       timeout: 10s
       retries: 10
     profiles:
-    - observability
+      - observability
+
   fluent-bit:
-    image: fluent/fluent-bit:3.1
+    image: fluent/fluent-bit:3.1.10
     volumes:
-    - ./fluent-bit/fluent-bit.conf:/fluent-bit/etc/fluent-bit.conf:ro
-    - ./fluent-bit/parsers.conf:/fluent-bit/etc/parsers.conf:ro
+      - ./fluent-bit/fluent-bit.conf:/fluent-bit/etc/fluent-bit.conf:ro
+      - ./fluent-bit/parsers.conf:/fluent-bit/etc/parsers.conf:ro
     ports:
-    - 24224:24224
-    - 24224:24224/udp
-    - 2020:2020
+      - 127.0.0.1:24224:24224
+      - 127.0.0.1:24224:24224/udp
+      - 127.0.0.1:2020:2020
     networks:
-    - ecom-network
+      - ecom-network
     depends_on:
       elasticsearch:
         condition: service_healthy
     restart: unless-stopped
     profiles:
-    - observability
+      - observability
+
   jaeger:
     image: jaegertracing/all-in-one:1.76.0
     restart: unless-stopped
     environment:
-    - COLLECTOR_OTLP_ENABLED=true
-    - SPAN_STORAGE_TYPE=memory
-    - MEMORY_MAX_TRACES=50000
+      - COLLECTOR_OTLP_ENABLED=true
+      - SPAN_STORAGE_TYPE=memory
+      - MEMORY_MAX_TRACES=50000
     ports:
-    - 127.0.0.1:16686:16686
-    - 127.0.0.1:4317:4317
-    - 127.0.0.1:4318:4318
+      - 127.0.0.1:16686:16686
+      - 127.0.0.1:4317:4317
+      - 127.0.0.1:4318:4318
     healthcheck:
-      test:
-      - CMD
-      - wget
-      - --spider
-      - -q
-      - http://localhost:14269/
+      test: ["CMD", "wget", "--spider", "-q", "http://localhost:14269/"]
       interval: 10s
       timeout: 5s
       retries: 5
     networks:
-    - ecom-network
+      - ecom-network
     profiles:
-    - observability
+      - observability
+
   discovery-service:
     build:
       context: .
       dockerfile: ./discovery-service/Dockerfile
     environment:
       SERVER_PORT: 8761
-      MANAGEMENT_TRACING_ENABLED: ${TRACING_ENABLED:-false}
-      MANAGEMENT_HEALTH_READINESSSTATE_ENABLED: 'true'
-      MANAGEMENT_ENDPOINT_HEALTH_PROBES_ENABLED: 'true'
-      INTERNAL_SERVICE_KEY: ${INTERNAL_SERVICE_KEY:?Run scripts/setup.ps1 first}
-      APP_SITE_URL: ${APP_SITE_URL:-http://localhost:3000}
+      MANAGEMENT_HEALTH_READINESSSTATE_ENABLED: "true"
+      MANAGEMENT_ENDPOINT_HEALTH_PROBES_ENABLED: "true"
     ports:
-    - 127.0.0.1:8761:8761
+      - 127.0.0.1:8761:8761
     networks:
-    - ecom-network
+      - ecom-network
     healthcheck:
-      test:
-      - CMD-SHELL
-      - curl -fsS http://localhost:$$SERVER_PORT/actuator/health/readiness || exit
-        1
+      test: ["CMD-SHELL", "curl -fsS http://localhost:$$SERVER_PORT/actuator/health/readiness || exit 1"]
       interval: 15s
       timeout: 5s
       retries: 10
-      start_period: 60s
+      start_period: 45s
+
   auth-service:
     build:
       context: .
@@ -167,7 +170,7 @@ services:
       postgres:
         condition: service_healthy
       discovery-service:
-        condition: service_started
+        condition: service_healthy
     environment:
       SERVER_PORT: 8000
       SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/auth_db
@@ -177,24 +180,22 @@ services:
       JWT_SECRET: ${JWT_SECRET}
       JAEGER_SERVICE_URL: jaeger:4318
       MANAGEMENT_TRACING_ENABLED: ${TRACING_ENABLED:-false}
-      MANAGEMENT_HEALTH_READINESSSTATE_ENABLED: 'true'
-      MANAGEMENT_ENDPOINT_HEALTH_PROBES_ENABLED: 'true'
-      INTERNAL_SERVICE_KEY: ${INTERNAL_SERVICE_KEY:?Run scripts/setup.ps1 first}
+      MANAGEMENT_HEALTH_READINESSSTATE_ENABLED: "true"
+      MANAGEMENT_ENDPOINT_HEALTH_PROBES_ENABLED: "true"
+      INTERNAL_SERVICE_KEY: ${INTERNAL_SERVICE_KEY:?Run scripts/setup.ps1 or scripts/setup.sh first}
       APP_SITE_URL: ${APP_SITE_URL:-http://localhost:3000}
       SECURITY_COOKIE_SECURE: ${COOKIE_SECURE:-false}
       APP_SEED_ENABLED: ${DEMO_SEED_ENABLED:-false}
       APP_SEED_ADMIN_PASSWORD: ${DEMO_ADMIN_PASSWORD:-}
     networks:
-    - ecom-network
+      - ecom-network
     healthcheck:
-      test:
-      - CMD-SHELL
-      - curl -fsS http://localhost:$$SERVER_PORT/actuator/health/readiness || exit
-        1
+      test: ["CMD-SHELL", "curl -fsS http://localhost:$$SERVER_PORT/actuator/health/readiness || exit 1"]
       interval: 15s
       timeout: 5s
       retries: 10
       start_period: 60s
+
   product-service:
     build:
       context: .
@@ -203,9 +204,11 @@ services:
       postgres:
         condition: service_healthy
       discovery-service:
-        condition: service_started
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
       redis:
-        condition: service_started
+        condition: service_healthy
     environment:
       SERVER_PORT: 8001
       SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/product_db
@@ -217,22 +220,20 @@ services:
       SPRING_DATA_REDIS_PORT: 6379
       JAEGER_SERVICE_URL: jaeger:4318
       MANAGEMENT_TRACING_ENABLED: ${TRACING_ENABLED:-false}
-      MANAGEMENT_HEALTH_READINESSSTATE_ENABLED: 'true'
-      MANAGEMENT_ENDPOINT_HEALTH_PROBES_ENABLED: 'true'
-      INTERNAL_SERVICE_KEY: ${INTERNAL_SERVICE_KEY:?Run scripts/setup.ps1 first}
+      MANAGEMENT_HEALTH_READINESSSTATE_ENABLED: "true"
+      MANAGEMENT_ENDPOINT_HEALTH_PROBES_ENABLED: "true"
+      INTERNAL_SERVICE_KEY: ${INTERNAL_SERVICE_KEY:?Run scripts/setup.ps1 or scripts/setup.sh first}
       APP_SITE_URL: ${APP_SITE_URL:-http://localhost:3000}
       APP_SEED_ENABLED: ${DEMO_SEED_ENABLED:-false}
     networks:
-    - ecom-network
+      - ecom-network
     healthcheck:
-      test:
-      - CMD-SHELL
-      - curl -fsS http://localhost:$$SERVER_PORT/actuator/health/readiness || exit
-        1
+      test: ["CMD-SHELL", "curl -fsS http://localhost:$$SERVER_PORT/actuator/health/readiness || exit 1"]
       interval: 15s
       timeout: 5s
       retries: 10
       start_period: 60s
+
   order-service:
     build:
       context: .
@@ -241,7 +242,9 @@ services:
       postgres:
         condition: service_healthy
       discovery-service:
-        condition: service_started
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
     environment:
       SERVER_PORT: 8002
       SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/order_db
@@ -251,21 +254,19 @@ services:
       EUREKA_SERVICE_URL: discovery-service:8761
       JAEGER_SERVICE_URL: jaeger:4318
       MANAGEMENT_TRACING_ENABLED: ${TRACING_ENABLED:-false}
-      MANAGEMENT_HEALTH_READINESSSTATE_ENABLED: 'true'
-      MANAGEMENT_ENDPOINT_HEALTH_PROBES_ENABLED: 'true'
-      INTERNAL_SERVICE_KEY: ${INTERNAL_SERVICE_KEY:?Run scripts/setup.ps1 first}
+      MANAGEMENT_HEALTH_READINESSSTATE_ENABLED: "true"
+      MANAGEMENT_ENDPOINT_HEALTH_PROBES_ENABLED: "true"
+      INTERNAL_SERVICE_KEY: ${INTERNAL_SERVICE_KEY:?Run scripts/setup.ps1 or scripts/setup.sh first}
       APP_SITE_URL: ${APP_SITE_URL:-http://localhost:3000}
     networks:
-    - ecom-network
+      - ecom-network
     healthcheck:
-      test:
-      - CMD-SHELL
-      - curl -fsS http://localhost:$$SERVER_PORT/actuator/health/readiness || exit
-        1
+      test: ["CMD-SHELL", "curl -fsS http://localhost:$$SERVER_PORT/actuator/health/readiness || exit 1"]
       interval: 15s
       timeout: 5s
       retries: 10
       start_period: 60s
+
   inventory-service:
     build:
       context: .
@@ -274,7 +275,9 @@ services:
       postgres:
         condition: service_healthy
       discovery-service:
-        condition: service_started
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
     environment:
       SERVER_PORT: 8003
       SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/inventory_db
@@ -284,21 +287,19 @@ services:
       EUREKA_SERVICE_URL: discovery-service:8761
       JAEGER_SERVICE_URL: jaeger:4318
       MANAGEMENT_TRACING_ENABLED: ${TRACING_ENABLED:-false}
-      MANAGEMENT_HEALTH_READINESSSTATE_ENABLED: 'true'
-      MANAGEMENT_ENDPOINT_HEALTH_PROBES_ENABLED: 'true'
-      INTERNAL_SERVICE_KEY: ${INTERNAL_SERVICE_KEY:?Run scripts/setup.ps1 first}
+      MANAGEMENT_HEALTH_READINESSSTATE_ENABLED: "true"
+      MANAGEMENT_ENDPOINT_HEALTH_PROBES_ENABLED: "true"
+      INTERNAL_SERVICE_KEY: ${INTERNAL_SERVICE_KEY:?Run scripts/setup.ps1 or scripts/setup.sh first}
       APP_SITE_URL: ${APP_SITE_URL:-http://localhost:3000}
     networks:
-    - ecom-network
+      - ecom-network
     healthcheck:
-      test:
-      - CMD-SHELL
-      - curl -fsS http://localhost:$$SERVER_PORT/actuator/health/readiness || exit
-        1
+      test: ["CMD-SHELL", "curl -fsS http://localhost:$$SERVER_PORT/actuator/health/readiness || exit 1"]
       interval: 15s
       timeout: 5s
       retries: 10
       start_period: 60s
+
   payment-service:
     build:
       context: .
@@ -307,7 +308,9 @@ services:
       postgres:
         condition: service_healthy
       discovery-service:
-        condition: service_started
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
     environment:
       SERVER_PORT: 8004
       SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/payment_db
@@ -317,127 +320,144 @@ services:
       EUREKA_SERVICE_URL: discovery-service:8761
       JAEGER_SERVICE_URL: jaeger:4318
       MANAGEMENT_TRACING_ENABLED: ${TRACING_ENABLED:-false}
-      MANAGEMENT_HEALTH_READINESSSTATE_ENABLED: 'true'
-      MANAGEMENT_ENDPOINT_HEALTH_PROBES_ENABLED: 'true'
-      INTERNAL_SERVICE_KEY: ${INTERNAL_SERVICE_KEY:?Run scripts/setup.ps1 first}
+      MANAGEMENT_HEALTH_READINESSSTATE_ENABLED: "true"
+      MANAGEMENT_ENDPOINT_HEALTH_PROBES_ENABLED: "true"
+      INTERNAL_SERVICE_KEY: ${INTERNAL_SERVICE_KEY:?Run scripts/setup.ps1 or scripts/setup.sh first}
       APP_SITE_URL: ${APP_SITE_URL:-http://localhost:3000}
       STRIPE_SECRET_KEY: ${STRIPE_SECRET_KEY:-}
       STRIPE_WEBHOOK_SECRET: ${STRIPE_WEBHOOK_SECRET:-}
     networks:
-    - ecom-network
+      - ecom-network
     healthcheck:
-      test:
-      - CMD-SHELL
-      - curl -fsS http://localhost:$$SERVER_PORT/actuator/health/readiness || exit
-        1
+      test: ["CMD-SHELL", "curl -fsS http://localhost:$$SERVER_PORT/actuator/health/readiness || exit 1"]
       interval: 15s
       timeout: 5s
       retries: 10
       start_period: 60s
+
+  cart-service:
+    build:
+      context: .
+      dockerfile: ./cart-service/Dockerfile
+    depends_on:
+      postgres:
+        condition: service_healthy
+      discovery-service:
+        condition: service_healthy
+    environment:
+      SERVER_PORT: 8005
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/cart_db
+      SPRING_DATASOURCE_USERNAME: ${POSTGRES_USER}
+      SPRING_DATASOURCE_PASSWORD: ${POSTGRES_PASSWORD}
+      EUREKA_SERVICE_URL: discovery-service:8761
+      JAEGER_SERVICE_URL: jaeger:4318
+      MANAGEMENT_TRACING_ENABLED: ${TRACING_ENABLED:-false}
+      MANAGEMENT_HEALTH_READINESSSTATE_ENABLED: "true"
+      MANAGEMENT_ENDPOINT_HEALTH_PROBES_ENABLED: "true"
+      INTERNAL_SERVICE_KEY: ${INTERNAL_SERVICE_KEY:?Run scripts/setup.ps1 or scripts/setup.sh first}
+      APP_SITE_URL: ${APP_SITE_URL:-http://localhost:3000}
+    networks:
+      - ecom-network
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://localhost:$$SERVER_PORT/actuator/health/readiness || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 60s
+
   api-gateway:
     build:
       context: .
       dockerfile: ./api-gateway/Dockerfile
     depends_on:
       discovery-service:
-        condition: service_started
+        condition: service_healthy
     environment:
       SERVER_PORT: 8080
       JWT_SECRET: ${JWT_SECRET}
       EUREKA_SERVICE_URL: discovery-service:8761
       JAEGER_SERVICE_URL: jaeger:4318
       MANAGEMENT_TRACING_ENABLED: ${TRACING_ENABLED:-false}
-      MANAGEMENT_HEALTH_READINESSSTATE_ENABLED: 'true'
-      MANAGEMENT_ENDPOINT_HEALTH_PROBES_ENABLED: 'true'
-      INTERNAL_SERVICE_KEY: ${INTERNAL_SERVICE_KEY:?Run scripts/setup.ps1 first}
+      MANAGEMENT_HEALTH_READINESSSTATE_ENABLED: "true"
+      MANAGEMENT_ENDPOINT_HEALTH_PROBES_ENABLED: "true"
+      INTERNAL_SERVICE_KEY: ${INTERNAL_SERVICE_KEY:?Run scripts/setup.ps1 or scripts/setup.sh first}
       APP_SITE_URL: ${APP_SITE_URL:-http://localhost:3000}
     ports:
-    - 8080:8080
+      - 8080:8080
     networks:
-    - ecom-network
+      - ecom-network
     healthcheck:
-      test:
-      - CMD-SHELL
-      - curl -fsS http://localhost:$$SERVER_PORT/actuator/health/readiness || exit
-        1
+      test: ["CMD-SHELL", "curl -fsS http://localhost:$$SERVER_PORT/actuator/health/readiness || exit 1"]
       interval: 15s
       timeout: 5s
       retries: 10
       start_period: 60s
-  cart-service:
-    build:
-      context: .
-      dockerfile: ./cart-service/Dockerfile
-    depends_on:
-      discovery-service:
-        condition: service_started
-      postgres:
-        condition: service_healthy
-    environment:
-      EUREKA_SERVICE_URL: discovery-service:8761
-      JAEGER_SERVICE_URL: jaeger:4318
-      MANAGEMENT_ENDPOINT_HEALTH_PROBES_ENABLED: 'true'
-      MANAGEMENT_HEALTH_READINESSSTATE_ENABLED: 'true'
-      MANAGEMENT_TRACING_ENABLED: ${TRACING_ENABLED:-false}
-      SERVER_PORT: 8005
-      SPRING_DATASOURCE_PASSWORD: ${POSTGRES_PASSWORD}
-      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/cart_db
-      SPRING_DATASOURCE_USERNAME: ${POSTGRES_USER}
-      INTERNAL_SERVICE_KEY: ${INTERNAL_SERVICE_KEY:?Run scripts/setup.ps1 first}
-      APP_SITE_URL: ${APP_SITE_URL:-http://localhost:3000}
-    healthcheck:
-      interval: 15s
-      retries: 10
-      start_period: 60s
-      test:
-      - CMD-SHELL
-      - curl -fsS http://localhost:$$SERVER_PORT/actuator/health/readiness || exit
-        1
-      timeout: 5s
-    networks:
-    - ecom-network
+
   frontend:
     build:
       context: frontend
     ports:
-    - 3000:80
+      - 3000:8080
     depends_on:
       api-gateway:
         condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "--spider", "-q", "http://127.0.0.1:8080/"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
     networks:
-    - ecom-network
+      - ecom-network
+
   prometheus:
     image: prom/prometheus:v3.2.1
     profiles:
-    - observability
+      - observability
     volumes:
-    - ./observability/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./observability/prometheus.yml:/etc/prometheus/prometheus.yml:ro
     secrets:
-    - metrics_key
+      - metrics_key
     ports:
-    - 127.0.0.1:9090:9090
+      - 127.0.0.1:9090:9090
+    healthcheck:
+      test: ["CMD", "wget", "--spider", "-q", "http://localhost:9090/-/ready"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
     networks:
-    - ecom-network
+      - ecom-network
+
   grafana:
     image: grafana/grafana:11.6.0
     profiles:
-    - observability
+      - observability
+    depends_on:
+      prometheus:
+        condition: service_healthy
     environment:
-      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:?Run scripts/setup.ps1}
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:?Run scripts/setup.ps1 or scripts/setup.sh first}
     volumes:
-    - ./observability/grafana/provisioning:/etc/grafana/provisioning:ro
-    - ./observability/grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - ./observability/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./observability/grafana/dashboards:/var/lib/grafana/dashboards:ro
     ports:
-    - 127.0.0.1:3001:3000
+      - 127.0.0.1:3001:3000
+    healthcheck:
+      test: ["CMD", "wget", "--spider", "-q", "http://localhost:3000/api/health"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
     networks:
-    - ecom-network
+      - ecom-network
+
 volumes:
-  pgdata: null
-  redis-data: null
-  esdata: null
+  pgdata:
+  redis-data:
+  esdata:
+
 networks:
   ecom-network:
     driver: bridge
+
 secrets:
   metrics_key:
     file: ./.local/metrics.key
