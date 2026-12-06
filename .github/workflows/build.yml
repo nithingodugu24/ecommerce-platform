@@ -1,8 +1,26 @@
 name: Build and test
-on: [push, pull_request]
+
+on:
+  push:
+  pull_request:
+
 permissions:
   contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
+  compose:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate Docker Compose manifests
+        run: |
+          docker compose --env-file .env.example -f docker-compose.yml config --quiet
+          docker compose --env-file .env.example -f docker-compose.yml -f docker-compose.observability.yml --profile observability config --quiet
+
   backend:
     runs-on: ubuntu-latest
     steps:
@@ -12,7 +30,9 @@ jobs:
           distribution: temurin
           java-version: '17'
           cache: maven
-      - run: mvn -B -ntp -Pintegration verify
+      - name: Build and run unit + integration tests
+        run: mvn -B -ntp -Pintegration verify
+
   frontend:
     runs-on: ubuntu-latest
     defaults:
