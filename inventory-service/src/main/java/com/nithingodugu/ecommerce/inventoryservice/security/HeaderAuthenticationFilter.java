@@ -1,20 +1,65 @@
 package com.nithingodugu.ecommerce.inventoryservice.security;
-@org.springframework.stereotype.Component
-public class HeaderAuthenticationFilter extends org.springframework.web.filter.OncePerRequestFilter {
- @org.springframework.beans.factory.annotation.Value("${security.internal-key}") private String internalKey;
- @Override protected void doFilterInternal(jakarta.servlet.http.HttpServletRequest request,jakarta.servlet.http.HttpServletResponse response,jakarta.servlet.FilterChain chain) throws java.io.IOException,jakarta.servlet.ServletException {
-  String path=request.getRequestURI();
-  if(path.startsWith("/actuator/health") || path.equals("/payments/webhook")) {chain.doFilter(request,response);return;}
-  String supplied=request.getHeader("X-Internal-Key");
-  if(path.equals("/actuator/prometheus") && request.getHeader("Authorization")!=null && request.getHeader("Authorization").startsWith("Bearer ")) supplied=request.getHeader("Authorization").substring(7);
-  if(internalKey.isBlank() || supplied==null || !java.security.MessageDigest.isEqual(internalKey.getBytes(java.nio.charset.StandardCharsets.UTF_8),supplied.getBytes(java.nio.charset.StandardCharsets.UTF_8))){response.sendError(401);return;}
-  String id=request.getHeader("X-USER-ID"),role=request.getHeader("X-USER-ROLE");
-  if(id!=null && role!=null){
-   String principal;
-   try{principal=id;}catch(IllegalArgumentException ex){response.sendError(401);return;}
-   var auth=new org.springframework.security.authentication.UsernamePasswordAuthenticationToken(principal,null,java.util.List.of(new org.springframework.security.core.authority.SimpleGrantedAuthority("ROLE_"+role)));
-   org.springframework.security.core.context.SecurityContextHolder.getContext().setAuthentication(auth);
-  }
-  chain.doFilter(request,response);
- }
+
+import jakarta.servlet.FilterChain;
+import jakarta.servlet.ServletException;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.stereotype.Component;
+import org.springframework.web.filter.OncePerRequestFilter;
+
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.util.List;
+
+@Component
+public class HeaderAuthenticationFilter extends OncePerRequestFilter {
+
+    @Value("${security.internal-key}")
+    private String internalKey;
+
+    @Override
+    protected void doFilterInternal(
+            HttpServletRequest request,
+            HttpServletResponse response,
+            FilterChain chain
+    ) throws IOException, ServletException {
+        String path = request.getServletPath();
+        if (path.startsWith("/actuator/health")) {
+            chain.doFilter(request, response);
+            return;
+        }
+
+        String supplied = request.getHeader("X-Internal-Key");
+        String authHeader = request.getHeader("Authorization");
+        if (path.equals("/actuator/prometheus") && authHeader != null && authHeader.startsWith("Bearer ")) {
+            supplied = authHeader.substring(7);
+        }
+
+        if (internalKey == null || internalKey.isBlank() || supplied == null
+                || !MessageDigest.isEqual(
+                        internalKey.getBytes(StandardCharsets.UTF_8),
+                        supplied.getBytes(StandardCharsets.UTF_8))) {
+            response.sendError(HttpServletResponse.SC_UNAUTHORIZED, "Unauthorized caller");
+            return;
+        }
+
+        String id = request.getHeader("X-USER-ID");
+        String role = request.getHeader("X-USER-ROLE");
+        if (id != null && !id.isBlank() && role != null && !role.isBlank()) {
+            String normalizedRole = role.startsWith("ROLE_") ? role : "ROLE_" + role;
+            UsernamePasswordAuthenticationToken auth = new UsernamePasswordAuthenticationToken(
+                    id.trim(),
+                    null,
+                    List.of(new SimpleGrantedAuthority(normalizedRole))
+            );
+            SecurityContextHolder.getContext().setAuthentication(auth);
+        }
+
+        chain.doFilter(request, response);
+    }
 }

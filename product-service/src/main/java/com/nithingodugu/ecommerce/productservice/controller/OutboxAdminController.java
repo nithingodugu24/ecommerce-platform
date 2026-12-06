@@ -1,15 +1,43 @@
 package com.nithingodugu.ecommerce.productservice.controller;
-@org.springframework.web.bind.annotation.RestController
-@org.springframework.web.bind.annotation.RequestMapping("/admin/outbox/product-service")
-@org.springframework.security.access.prepost.PreAuthorize("hasRole('ADMIN')")
-@lombok.RequiredArgsConstructor
+
+import com.nithingodugu.ecommerce.productservice.outbox.entity.OutboxEvent;
+import com.nithingodugu.ecommerce.productservice.outbox.entity.OutboxStatus;
+import com.nithingodugu.ecommerce.productservice.outbox.repository.OutboxEventRepository;
+import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpStatus;
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.bind.annotation.*;
+import org.springframework.web.server.ResponseStatusException;
+
+import java.util.List;
+
+@RestController
+@RequestMapping("/admin/outbox/product-service")
+@PreAuthorize("hasRole('ADMIN')")
+@RequiredArgsConstructor
 public class OutboxAdminController {
- private final com.nithingodugu.ecommerce.productservice.outbox.repository.OutboxEventRepository repository;
- @org.springframework.web.bind.annotation.PostMapping("/{id}/replay")
- @org.springframework.transaction.annotation.Transactional
- public void replay(@org.springframework.web.bind.annotation.PathVariable Long id) {
-  var event=repository.findById(id).orElseThrow();
-  if(event.getStatus()!=com.nithingodugu.ecommerce.productservice.outbox.entity.OutboxStatus.FAILED) throw new IllegalStateException("Only failed events can be replayed");
-  event.setRetryCount(0);event.setNextAttemptAt(null);event.setStatus(com.nithingodugu.ecommerce.productservice.outbox.entity.OutboxStatus.PENDING);
- }
+
+    private final OutboxEventRepository repository;
+
+    @GetMapping("/failed")
+    @Transactional(readOnly = true)
+    public List<OutboxEvent> listFailed() {
+        return repository.findTop100ByStatusOrderByCreatedAtDesc(OutboxStatus.FAILED);
+    }
+
+    @PostMapping("/{id}/replay")
+    @Transactional
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void replay(@PathVariable Long id) {
+        OutboxEvent event = repository.findById(id)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Outbox event not found"));
+        if (event.getStatus() != OutboxStatus.FAILED) {
+            throw new IllegalStateException("Only failed events can be replayed");
+        }
+        event.setRetryCount(0);
+        event.setNextAttemptAt(null);
+        event.setStatus(OutboxStatus.PENDING);
+        repository.save(event);
+    }
 }

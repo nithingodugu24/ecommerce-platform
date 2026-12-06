@@ -1,106 +1,350 @@
 package com.nithingodugu.ecommerce.orderservice.service.impl;
-import com.nithingodugu.ecommerce.common.contract.inventory.*;
-import com.nithingodugu.ecommerce.common.contract.product.*;
-import com.nithingodugu.ecommerce.common.contract.order.*;
-import com.nithingodugu.ecommerce.common.event.*;
+
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.nithingodugu.ecommerce.common.contract.inventory.InventoryReservationItem;
+import com.nithingodugu.ecommerce.common.contract.inventory.InventoryReservationRequest;
+import com.nithingodugu.ecommerce.common.contract.inventory.InventoryReservationResponse;
+import com.nithingodugu.ecommerce.common.contract.inventory.InventoryReservationResult;
+import com.nithingodugu.ecommerce.common.contract.order.OrderDetailsResponse;
+import com.nithingodugu.ecommerce.common.contract.order.OrderDetailsStatus;
+import com.nithingodugu.ecommerce.common.contract.product.ProductPricingItem;
+import com.nithingodugu.ecommerce.common.contract.product.ProductsPricingRequest;
+import com.nithingodugu.ecommerce.common.contract.product.ProductsPricingResponse;
+import com.nithingodugu.ecommerce.common.contract.product.ProductsPricingStatus;
+import com.nithingodugu.ecommerce.common.event.OrderCancelledEvent;
+import com.nithingodugu.ecommerce.common.event.OrderConfirmedEvent;
+import com.nithingodugu.ecommerce.common.event.OrderItemEvent;
+import com.nithingodugu.ecommerce.common.exceptions.InvalidProductException;
+import com.nithingodugu.ecommerce.common.exceptions.OutOfStockException;
 import com.nithingodugu.ecommerce.orderservice.config.TransactionLocks;
-import com.nithingodugu.ecommerce.orderservice.domain.entity.*;
+import com.nithingodugu.ecommerce.orderservice.domain.entity.Order;
+import com.nithingodugu.ecommerce.orderservice.domain.entity.OrderItem;
 import com.nithingodugu.ecommerce.orderservice.domain.enums.OrderStatus;
-import com.nithingodugu.ecommerce.orderservice.dto.*;
-import com.nithingodugu.ecommerce.orderservice.repository.OrderRepository;
-import com.nithingodugu.ecommerce.orderservice.outbox.entity.*;
+import com.nithingodugu.ecommerce.orderservice.dto.CreateOrderRequest;
+import com.nithingodugu.ecommerce.orderservice.dto.OrderItemRequest;
+import com.nithingodugu.ecommerce.orderservice.dto.OrderItemResponse;
+import com.nithingodugu.ecommerce.orderservice.dto.OrderResponse;
+import com.nithingodugu.ecommerce.orderservice.exceptions.OrderNotFoundException;
+import com.nithingodugu.ecommerce.orderservice.exceptions.ServiceUnavailableException;
+import com.nithingodugu.ecommerce.orderservice.kafka.KafkaTopics;
+import com.nithingodugu.ecommerce.orderservice.outbox.entity.OutboxEvent;
+import com.nithingodugu.ecommerce.orderservice.outbox.entity.OutboxStatus;
 import com.nithingodugu.ecommerce.orderservice.outbox.repository.OutboxEventRepository;
+import com.nithingodugu.ecommerce.orderservice.repository.OrderRepository;
 import com.nithingodugu.ecommerce.orderservice.service.OrderService;
+import io.opentelemetry.api.trace.Span;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.slf4j.MDC;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
-import lombok.RequiredArgsConstructor;
-import java.util.*;
-import java.nio.charset.StandardCharsets;
 
+import java.math.BigDecimal;
+import java.nio.charset.StandardCharsets;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.TreeMap;
+import java.util.UUID;
+
+import static net.logstash.logback.argument.StructuredArguments.kv;
+
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class OrderServiceImpl implements OrderService {
- private final OrderRepository orders;
- private final OutboxEventRepository outbox;
- private final RemoteOperations remote;
- private final com.fasterxml.jackson.databind.ObjectMapper mapper;
- private final org.springframework.transaction.PlatformTransactionManager transactionManager;
- private final TransactionLocks locks;
 
- public OrderResponse createOrder(String userId,CreateOrderRequest request) {
-  if(userId==null || request.items()==null || request.items().isEmpty()) throw new IllegalArgumentException("Missing order details");
-  var quantities=new TreeMap<String,Integer>();
-  for(var item:request.items()) {
-   if(item.productId()==null || item.quantity()==null || item.quantity()<1 || item.quantity()>10000) throw new IllegalArgumentException("Invalid item");
-   quantities.merge(item.productId(),item.quantity(),Math::addExact);
-  }
-  String key=request.idempotencyKey()==null?UUID.randomUUID().toString():request.idempotencyKey();
-  String orderId="ORD-"+UUID.nameUUIDFromBytes((userId+":"+key).getBytes(StandardCharsets.UTF_8));
-  String address=json(request.address());
-  String hash=quantities.toString()+"|"+address;
-  var tx=new TransactionTemplate(transactionManager);
-  // Persist intent before reserving stock, so expiry can always compensate an interrupted checkout.
-  tx.executeWithoutResult(status->{
-   locks.lock("order:"+orderId);
-   var previous=orders.findByOrderId(orderId);
-   if(previous.isPresent()) {
-    if(!Objects.equals(previous.get().getRequestHash(),hash)) throw new IllegalStateException("Idempotency key reused for different order");
-    return;
-   }
-   var pricing=remote.getPricing(new ProductsPricingRequest(quantities.entrySet().stream().map(i->new ProductPricingItem(i.getKey(),i.getValue())).toList()));
-   if(pricing.status()!=ProductsPricingStatus.VERIFIED) throw new IllegalArgumentException("Products unavailable");
-   var order=new Order();order.setOrderId(orderId);order.setUserId(userId);order.setRequestHash(hash);
-   order.setDeliveryAddress(address);order.setTotalAmount(pricing.totalAmount());order.setOrderStatus(OrderStatus.CREATED);
-   pricing.items().forEach(product->{var item=new OrderItem();item.setProductId(product.productId());item.setProductName(product.name());item.setPrice(product.unitPrice());item.setQuantity(product.quantity());order.addOrderItem(item);});
-   orders.save(order);
-  });
-  return tx.execute(status->{
-   locks.lock("order:"+orderId);var order=require(orderId);
-   if(order.getOrderStatus()==OrderStatus.CREATED) {
-    var response=remote.reserveInventory(new InventoryReservationRequest(orderId,quantities.entrySet().stream().map(i->new InventoryReservationItem(i.getKey(),i.getValue())).toList()));
-    if(response.status()!=InventoryReservationResult.SUCCESS) throw new IllegalStateException("Stock reservation unavailable");
-    order.setOrderStatus(OrderStatus.PENDING);
-   }
-   return response(order);
-  });
- }
- @Transactional
- public OrderResponse cancelOrder(String userId,String orderId) {
-  locks.lock("order:"+orderId);var order=owned(userId,orderId);
-  if(order.getOrderStatus()==OrderStatus.CANCELLED || order.getOrderStatus()==OrderStatus.FAILED) return response(order);
-  order.setOrderStatus(OrderStatus.CANCELLED);cancelEvent(order,"order.cancelled");return response(order);
- }
- @Transactional(readOnly=true)
- public OrderResponse getOrder(String userId,String orderId){return response(owned(userId,orderId));}
- @Transactional(readOnly=true)
- public List<OrderResponse> getMyOrders(String userId){return orders.findByUserId(userId).stream().map(this::response).toList();}
- @Transactional(readOnly=true)
- public OrderDetailsResponse getInternalOrderDetails(String userId,String orderId){
-  var order=orders.findByOrderIdAndUserId(orderId,userId).orElse(null);
-  return order==null?new OrderDetailsResponse(OrderDetailsStatus.INVALID,"Invalid order",null,null):new OrderDetailsResponse(OrderDetailsStatus.SUCCESS,order.getOrderStatus().name(),order.getTotalAmount(),order.getOrderStatus().name());
- }
- @Transactional
- public void processPaymentSuccessOrder(String orderId){
-  locks.lock("order:"+orderId);var order=require(orderId);
-  if(order.getOrderStatus()==OrderStatus.CONFIRMED) return;
-  if(order.getOrderStatus()!=OrderStatus.PENDING) {cancelEvent(order,"order.cancelled");return;}
-  order.setOrderStatus(OrderStatus.CONFIRMED);event(orderId,"order.confirmed",new OrderConfirmedEvent(orderId));
- }
- @Transactional
- public void processPaymentFailedOrder(String orderId){
-  locks.lock("order:"+orderId);var order=require(orderId);
-  if(order.getOrderStatus()!=OrderStatus.PENDING && order.getOrderStatus()!=OrderStatus.CREATED) return;
-  order.setOrderStatus(OrderStatus.FAILED);cancelEvent(order,"order.failed");
- }
- private Order require(String id){return orders.findByOrderId(id).orElseThrow(()->new IllegalArgumentException("Order not found"));}
- private Order owned(String user,String id){return orders.findByOrderIdAndUserId(id,user).orElseThrow(()->new IllegalArgumentException("Order not found"));}
- private void cancelEvent(Order order,String topic){
-  var e=new OrderCancelledEvent();e.setOrderId(order.getOrderId());e.setAmountPaid(order.getTotalAmount());e.setItems(order.getOrderItems().stream().map(i->new OrderItemEvent(i.getProductId(),i.getQuantity())).toList());event(order.getOrderId(),topic,e);
- }
- private void event(String id,String topic,Object body){
-  var e=new OutboxEvent();e.setEventId(UUID.randomUUID().toString());e.setAggregateType("Order");e.setAggregateId(id);e.setTopic(topic);e.setPayload(json(body));e.setStatus(OutboxStatus.PENDING);e.setRequestId(org.slf4j.MDC.get("requestId"));outbox.save(e);
- }
- private String json(Object value){try{return mapper.writeValueAsString(value);}catch(Exception ex){throw new IllegalArgumentException("Cannot serialize order",ex);}}
- private OrderResponse response(Order o){return new OrderResponse(o.getOrderId(),o.getOrderStatus().name(),o.getTotalAmount(),o.getOrderItems().stream().map(i->new OrderItemResponse(i.getProductId(),i.getProductName(),i.getPrice(),i.getQuantity())).toList(),o.getCreatedAt(),o.getDeliveryAddress());}
+    private static final int MAX_ITEM_QUANTITY = 10000;
+
+    private final OrderRepository orders;
+    private final OutboxEventRepository outbox;
+    private final RemoteOperations remote;
+    private final ObjectMapper mapper;
+    private final PlatformTransactionManager transactionManager;
+    private final TransactionLocks locks;
+
+    @Override
+    public OrderResponse createOrder(String userId, CreateOrderRequest request) {
+        if (userId == null || userId.isBlank() || request == null
+                || request.items() == null || request.items().isEmpty() || request.items().size() > 100) {
+            throw new IllegalArgumentException("Missing or invalid order details");
+        }
+
+        Map<String, Integer> quantities = new TreeMap<>();
+        for (OrderItemRequest item : request.items()) {
+            if (item == null || item.productId() == null || item.productId().isBlank()
+                    || item.quantity() == null || item.quantity() < 1 || item.quantity() > MAX_ITEM_QUANTITY) {
+                throw new IllegalArgumentException("Invalid order item");
+            }
+            quantities.merge(item.productId().trim(), item.quantity(), (a, b) -> {
+                long sum = (long) a + (long) b;
+                if (sum > MAX_ITEM_QUANTITY) {
+                    throw new IllegalArgumentException("Item quantity cannot exceed " + MAX_ITEM_QUANTITY);
+                }
+                return (int) sum;
+            });
+        }
+
+        String key = (request.idempotencyKey() == null || request.idempotencyKey().isBlank())
+                ? UUID.randomUUID().toString()
+                : request.idempotencyKey().trim();
+        String orderId = "ORD-" + UUID.nameUUIDFromBytes((userId + ":" + key).getBytes(StandardCharsets.UTF_8));
+        String address = request.address() == null ? null : json(request.address());
+        String hash = quantities + "|" + Objects.toString(address, "");
+
+        TransactionTemplate tx = new TransactionTemplate(transactionManager);
+
+        // Fast-path idempotency check before calling downstream pricing service.
+        OrderResponse existingReady = tx.execute(status -> {
+            Optional<Order> existing = orders.findByOrderId(orderId);
+            if (existing.isEmpty()) {
+                return null;
+            }
+            Order order = existing.get();
+            if (!Objects.equals(order.getRequestHash(), hash)) {
+                throw new IllegalStateException("Idempotency key reused for different order");
+            }
+            return order.getOrderStatus() == OrderStatus.CREATED ? null : response(order);
+        });
+        if (existingReady != null) {
+            return existingReady;
+        }
+
+        // Fetch authoritative pricing outside DB transaction to avoid holding connections across HTTP calls.
+        ProductsPricingResponse pricing = remote.getPricing(new ProductsPricingRequest(
+                quantities.entrySet().stream()
+                        .map(entry -> new ProductPricingItem(entry.getKey(), entry.getValue()))
+                        .toList()
+        ));
+        if (pricing == null || pricing.status() == ProductsPricingStatus.FAILED) {
+            throw new ServiceUnavailableException(
+                    pricing == null ? "Product service unavailable" : pricing.message()
+            );
+        }
+        if (pricing.status() != ProductsPricingStatus.VERIFIED) {
+            throw new InvalidProductException(pricing.message());
+        }
+
+        // Phase 1: persist durable CREATED intent before reserving stock.
+        OrderStatus intentStatus = tx.execute(status -> {
+            locks.lock("order:" + orderId);
+            Optional<Order> previous = orders.findByOrderId(orderId);
+            if (previous.isPresent()) {
+                Order existing = previous.get();
+                if (!Objects.equals(existing.getRequestHash(), hash)) {
+                    throw new IllegalStateException("Idempotency key reused for different order");
+                }
+                return existing.getOrderStatus();
+            }
+
+            Order order = new Order();
+            order.setOrderId(orderId);
+            order.setUserId(userId);
+            order.setRequestHash(hash);
+            order.setDeliveryAddress(address);
+            order.setTotalAmount(pricing.totalAmount());
+            order.setOrderStatus(OrderStatus.CREATED);
+
+            pricing.items().forEach(product -> {
+                OrderItem item = new OrderItem();
+                item.setProductId(product.productId());
+                item.setProductName(product.name());
+                item.setPrice(product.unitPrice());
+                item.setQuantity(product.quantity());
+                order.addOrderItem(item);
+            });
+
+            orders.save(order);
+            return order.getOrderStatus();
+        });
+
+        if (intentStatus != OrderStatus.CREATED) {
+            return tx.execute(status -> response(require(orderId)));
+        }
+
+        // Phase 2: reserve inventory outside DB transaction using stable orderId as idempotency key.
+        InventoryReservationResponse reservation = remote.reserveInventory(new InventoryReservationRequest(
+                orderId,
+                quantities.entrySet().stream()
+                        .map(entry -> new InventoryReservationItem(entry.getKey(), entry.getValue()))
+                        .toList()
+        ));
+        if (reservation == null || reservation.status() == InventoryReservationResult.FAILED) {
+            throw new ServiceUnavailableException(
+                    reservation == null ? "Inventory service unavailable" : reservation.message()
+            );
+        }
+        if (reservation.status() == InventoryReservationResult.OUT_OF_STOCK) {
+            throw new OutOfStockException(reservation.message());
+        }
+        if (reservation.status() != InventoryReservationResult.SUCCESS) {
+            throw new IllegalStateException(reservation.message());
+        }
+
+        // Phase 3: commit CREATED -> PENDING transition.
+        return tx.execute(status -> {
+            locks.lock("order:" + orderId);
+            Order order = require(orderId);
+            if (order.getOrderStatus() == OrderStatus.CREATED) {
+                order.setOrderStatus(OrderStatus.PENDING);
+                orders.save(order);
+                log.info("Order moved to PENDING",
+                        kv("orderId", orderId),
+                        kv("userId", userId),
+                        kv("totalAmount", order.getTotalAmount()));
+            }
+            return response(order);
+        });
+    }
+
+    @Override
+    @Transactional
+    public OrderResponse cancelOrder(String userId, String orderId) {
+        locks.lock("order:" + orderId);
+        Order order = owned(userId, orderId);
+        if (order.getOrderStatus() == OrderStatus.CANCELLED || order.getOrderStatus() == OrderStatus.FAILED) {
+            return response(order);
+        }
+
+        boolean hadPaymentExposure = order.getOrderStatus() == OrderStatus.CONFIRMED
+                || order.getOrderStatus() == OrderStatus.PENDING;
+        order.setOrderStatus(OrderStatus.CANCELLED);
+        orders.save(order);
+        cancelEvent(order, KafkaTopics.ORDER_CANCELLED, hadPaymentExposure ? order.getTotalAmount() : BigDecimal.ZERO);
+
+        log.info("Order cancelled", kv("orderId", orderId), kv("userId", userId));
+        return response(order);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public OrderResponse getOrder(String userId, String orderId) {
+        return response(owned(userId, orderId));
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<OrderResponse> getMyOrders(String userId) {
+        return orders.findByUserIdOrderByCreatedAtDesc(userId).stream()
+                .map(this::response)
+                .toList();
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public OrderDetailsResponse getInternalOrderDetails(String userId, String orderId) {
+        Order order = orders.findByOrderIdAndUserId(orderId, userId).orElse(null);
+        if (order == null) {
+            return new OrderDetailsResponse(OrderDetailsStatus.INVALID, "Invalid order", null, null);
+        }
+        return new OrderDetailsResponse(
+                OrderDetailsStatus.SUCCESS,
+                order.getOrderStatus().name(),
+                order.getTotalAmount(),
+                order.getOrderStatus().name()
+        );
+    }
+
+    @Override
+    @Transactional
+    public void processPaymentSuccessOrder(String orderId) {
+        locks.lock("order:" + orderId);
+        Order order = require(orderId);
+        if (order.getOrderStatus() == OrderStatus.CONFIRMED) {
+            return;
+        }
+        if (order.getOrderStatus() != OrderStatus.PENDING) {
+            log.warn("Late payment arrived for non-pending order, emitting compensation",
+                    kv("orderId", orderId),
+                    kv("status", order.getOrderStatus()));
+            cancelEvent(order, KafkaTopics.ORDER_CANCELLED, order.getTotalAmount());
+            return;
+        }
+        order.setOrderStatus(OrderStatus.CONFIRMED);
+        orders.save(order);
+        saveOutboxEvent(orderId, KafkaTopics.ORDER_CONFIRMED, new OrderConfirmedEvent(orderId));
+        log.info("Order confirmed", kv("orderId", orderId));
+    }
+
+    @Override
+    @Transactional
+    public void processPaymentFailedOrder(String orderId) {
+        locks.lock("order:" + orderId);
+        Order order = require(orderId);
+        if (order.getOrderStatus() != OrderStatus.PENDING && order.getOrderStatus() != OrderStatus.CREATED) {
+            return;
+        }
+        order.setOrderStatus(OrderStatus.FAILED);
+        orders.save(order);
+        cancelEvent(order, KafkaTopics.ORDER_FAILED, BigDecimal.ZERO);
+        log.info("Order marked FAILED", kv("orderId", orderId));
+    }
+
+    private Order require(String id) {
+        return orders.findByOrderId(id)
+                .orElseThrow(() -> new OrderNotFoundException("Order not found"));
+    }
+
+    private Order owned(String userId, String orderId) {
+        return orders.findByOrderIdAndUserId(orderId, userId)
+                .orElseThrow(() -> new OrderNotFoundException("Order not found"));
+    }
+
+    private void cancelEvent(Order order, String topic, BigDecimal amountPaid) {
+        OrderCancelledEvent event = new OrderCancelledEvent();
+        event.setOrderId(order.getOrderId());
+        event.setAmountPaid(amountPaid);
+        event.setItems(order.getOrderItems().stream()
+                .map(i -> new OrderItemEvent(i.getProductId(), i.getQuantity()))
+                .toList());
+        saveOutboxEvent(order.getOrderId(), topic, event);
+    }
+
+    private void saveOutboxEvent(String orderId, String topic, Object body) {
+        OutboxEvent event = new OutboxEvent();
+        event.setEventId(UUID.randomUUID().toString());
+        event.setAggregateType("Order");
+        event.setAggregateId(orderId);
+        event.setTopic(topic);
+        event.setPayload(json(body));
+        event.setStatus(OutboxStatus.PENDING);
+        event.setRequestId(MDC.get("requestId"));
+
+        var currentSpan = Span.current().getSpanContext();
+        if (currentSpan.isValid()) {
+            event.setOriginalTraceId(currentSpan.getTraceId());
+            event.setOriginalSpanId(currentSpan.getSpanId());
+        }
+
+        outbox.save(event);
+    }
+
+    private String json(Object value) {
+        try {
+            return mapper.writeValueAsString(value);
+        } catch (Exception ex) {
+            throw new IllegalArgumentException("Cannot serialize order payload", ex);
+        }
+    }
+
+    private OrderResponse response(Order order) {
+        return new OrderResponse(
+                order.getOrderId(),
+                order.getOrderStatus().name(),
+                order.getTotalAmount(),
+                order.getOrderItems().stream()
+                        .map(i -> new OrderItemResponse(
+                                i.getProductId(),
+                                i.getProductName(),
+                                i.getPrice(),
+                                i.getQuantity()
+                        ))
+                        .toList(),
+                order.getCreatedAt(),
+                order.getDeliveryAddress()
+        );
+    }
 }

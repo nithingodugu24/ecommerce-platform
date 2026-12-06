@@ -1,59 +1,46 @@
 package com.nithingodugu.ecommerce.orderservice.service.impl;
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.nithingodugu.ecommerce.common.contract.inventory.InventoryReservationItem;
+
 import com.nithingodugu.ecommerce.common.contract.inventory.InventoryReservationRequest;
 import com.nithingodugu.ecommerce.common.contract.inventory.InventoryReservationResponse;
 import com.nithingodugu.ecommerce.common.contract.inventory.InventoryReservationResult;
-import com.nithingodugu.ecommerce.common.contract.order.OrderDetailsResponse;
-import com.nithingodugu.ecommerce.common.contract.order.OrderDetailsStatus;
-import com.nithingodugu.ecommerce.common.contract.product.*;
-import com.nithingodugu.ecommerce.common.event.OrderCancelledEvent;
-import com.nithingodugu.ecommerce.common.event.OrderConfirmedEvent;
-import com.nithingodugu.ecommerce.common.event.OrderItemEvent;
-import com.nithingodugu.ecommerce.common.exceptions.InvalidProductException;
-import com.nithingodugu.ecommerce.common.exceptions.OutOfStockException;
+import com.nithingodugu.ecommerce.common.contract.product.ProductsPricingRequest;
+import com.nithingodugu.ecommerce.common.contract.product.ProductsPricingResponse;
+import com.nithingodugu.ecommerce.common.contract.product.ProductsPricingStatus;
 import com.nithingodugu.ecommerce.orderservice.client.InventoryClient;
 import com.nithingodugu.ecommerce.orderservice.client.ProductClient;
-import com.nithingodugu.ecommerce.orderservice.domain.entity.Order;
-import com.nithingodugu.ecommerce.orderservice.domain.entity.OrderItem;
-import com.nithingodugu.ecommerce.orderservice.domain.enums.OrderStatus;
-import com.nithingodugu.ecommerce.orderservice.dto.*;
-import com.nithingodugu.ecommerce.orderservice.exceptions.DuplicateOrderStateException;
-import com.nithingodugu.ecommerce.orderservice.exceptions.OrderNotFoundException;
-import com.nithingodugu.ecommerce.orderservice.exceptions.ServiceUnavailableException;
-import com.nithingodugu.ecommerce.orderservice.kafka.KafkaTopics;
-import com.nithingodugu.ecommerce.orderservice.outbox.entity.OutboxEvent;
-import com.nithingodugu.ecommerce.orderservice.outbox.entity.OutboxStatus;
-import com.nithingodugu.ecommerce.orderservice.outbox.repository.OutboxEventRepository;
-import com.nithingodugu.ecommerce.orderservice.repository.OrderRepository;
-import com.nithingodugu.ecommerce.orderservice.service.OrderService;
+import feign.FeignException;
 import io.github.resilience4j.circuitbreaker.annotation.CircuitBreaker;
-import io.opentelemetry.api.trace.Span;
-import jakarta.transaction.Transactional;
-import lombok.AllArgsConstructor;
+import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.jspecify.annotations.NonNull;
-import org.slf4j.MDC;
 import org.springframework.stereotype.Service;
+
 import java.util.List;
-import java.util.UUID;
+
 import static net.logstash.logback.argument.StructuredArguments.kv;
+
 @Service
-@lombok.RequiredArgsConstructor
+@RequiredArgsConstructor
 @Slf4j
 public class RemoteOperations {
+
     private final ProductClient productClient;
     private final InventoryClient inventoryClient;
+
     @CircuitBreaker(name = "productService", fallbackMethod = "productFallback")
     public ProductsPricingResponse getPricing(ProductsPricingRequest request) {
         return productClient.quote(request);
     }
 
     public ProductsPricingResponse productFallback(ProductsPricingRequest request, Exception ex) {
-        log.error("Product service failed",
-                kv("error", ex));
-
+        if (ex instanceof FeignException.BadRequest) {
+            return new ProductsPricingResponse(
+                    ProductsPricingStatus.INVALID_PRODUCT,
+                    "Invalid products in request",
+                    List.of(),
+                    null
+            );
+        }
+        log.error("Product service failed", kv("error", ex.getMessage()), ex);
         return new ProductsPricingResponse(
                 ProductsPricingStatus.FAILED,
                 "Product service unavailable",
@@ -62,18 +49,25 @@ public class RemoteOperations {
         );
     }
 
-    public InventoryReservationResponse inventoryFallback(InventoryReservationRequest request, Exception ex) {
-        log.error("Inventory service failed", kv("error", ex));
-
-        return new InventoryReservationResponse(
-                InventoryReservationResult.FAILED,
-                "Inventory service unavailable"
-        );
-    }
-
     @CircuitBreaker(name = "inventoryService", fallbackMethod = "inventoryFallback")
     public InventoryReservationResponse reserveInventory(InventoryReservationRequest request) {
         return inventoryClient.reservation(request);
     }
 
+    public InventoryReservationResponse inventoryFallback(InventoryReservationRequest request, Exception ex) {
+        if (ex instanceof FeignException.Conflict) {
+            return new InventoryReservationResponse(
+                    InventoryReservationResult.OUT_OF_STOCK,
+                    "One or more items are out of stock"
+            );
+        }
+        if (ex instanceof FeignException.BadRequest) {
+            throw new IllegalArgumentException("Invalid inventory reservation request");
+        }
+        log.error("Inventory service failed", kv("error", ex.getMessage()), ex);
+        return new InventoryReservationResponse(
+                InventoryReservationResult.FAILED,
+                "Inventory service unavailable"
+        );
+    }
 }

@@ -7,9 +7,9 @@ import com.nithingodugu.ecommerce.common.event.ProductCreatedEvent;
 import com.nithingodugu.ecommerce.common.event.ProductDeletedEvent;
 import com.nithingodugu.ecommerce.inventoryservice.dto.InventoryResponseDto;
 import com.nithingodugu.ecommerce.inventoryservice.dto.InventoryUpdateRequestDto;
-import jakarta.transaction.Transactional;
 
 public interface InventoryService {
+
     void confirm(String orderId);
 
     InventoryReservationResponse reservation(InventoryReservationRequest request);
@@ -23,4 +23,6 @@ public interface InventoryService {
     InventoryResponseDto updateInventory(String productId, InventoryUpdateRequestDto request);
 
     void processOrderCancelled(OrderCancelledEvent event);
+
+    void expireReservation(String orderId);
 }

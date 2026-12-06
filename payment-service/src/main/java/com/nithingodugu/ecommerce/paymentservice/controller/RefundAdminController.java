@@ -1,10 +1,30 @@
 package com.nithingodugu.ecommerce.paymentservice.controller;
-@org.springframework.web.bind.annotation.RestController
-@org.springframework.web.bind.annotation.RequestMapping("/admin/refunds")
-@org.springframework.security.access.prepost.PreAuthorize("hasRole('ADMIN')")
-@lombok.RequiredArgsConstructor
+
+import com.nithingodugu.ecommerce.paymentservice.dto.PaymentCreateResponse;
+import com.nithingodugu.ecommerce.paymentservice.service.PaymentService;
+import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpStatus;
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.web.bind.annotation.*;
+
+import java.util.List;
+
+@RestController
+@RequestMapping("/admin/refunds")
+@PreAuthorize("hasRole('ADMIN')")
+@RequiredArgsConstructor
 public class RefundAdminController {
- private final com.nithingodugu.ecommerce.paymentservice.service.impl.PaymentServiceImpl service;
- @org.springframework.web.bind.annotation.PostMapping("/{id}/retry")
- public void retry(@org.springframework.web.bind.annotation.PathVariable String id){service.retryFailedRefund(id);}
+
+    private final PaymentService service;
+
+    @GetMapping("/failed")
+    public List<PaymentCreateResponse> listFailed() {
+        return service.listFailedRefunds();
+    }
+
+    @PostMapping("/{id}/retry")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void retry(@PathVariable String id) {
+        service.retryFailedRefund(id);
+    }
 }

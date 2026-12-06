@@ -25,7 +25,7 @@ public class OutboxEvent {
     private String eventId;
 
     @Column(nullable = false)
-    private String aggregateType = "Product";
+    private String aggregateType = "Payment";
 
     @Column(nullable = false)
     private String aggregateId;

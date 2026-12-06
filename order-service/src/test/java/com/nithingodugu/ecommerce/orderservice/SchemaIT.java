@@ -33,7 +33,7 @@ class SchemaIT {
   var first=service.createOrder("user",request);var retry=service.createOrder("user",request);assertEquals(first.orderId(),retry.orderId());assertEquals(1,service.getMyOrders("user").size());
   assertThrows(IllegalStateException.class,()->service.createOrder("user",new com.nithingodugu.ecommerce.orderservice.dto.CreateOrderRequest(java.util.List.of(new com.nithingodugu.ecommerce.orderservice.dto.OrderItemRequest("P",2)),"same-key",null)));
   service.cancelOrder("user",first.orderId());service.processPaymentSuccessOrder(first.orderId());assertEquals("CANCELLED",service.getOrder("user",first.orderId()).status());
-  assertThrows(IllegalArgumentException.class,()->service.getOrder("another-user",first.orderId()));
+  assertThrows(com.nithingodugu.ecommerce.orderservice.exceptions.OrderNotFoundException.class,()->service.getOrder("another-user",first.orderId()));
  }
 
 }

@@ -8,10 +8,8 @@ import org.hibernate.annotations.UpdateTimestamp;
 
 import java.math.BigDecimal;
 import java.time.Instant;
-import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.UUID;
 
 @Table(
         name = "orders",
@@ -26,6 +24,7 @@ import java.util.UUID;
 @Setter
 @Getter
 public class Order {
+
     @Version
     private Long version;
 
@@ -38,9 +37,11 @@ public class Order {
 
     @Column(nullable = false)
     private String userId;
-    @Column(columnDefinition="text")
+
+    @Column(columnDefinition = "text")
     private String requestHash;
-    @Column(columnDefinition="text")
+
+    @Column(columnDefinition = "text")
     private String deliveryAddress;
 
     @Enumerated(EnumType.STRING)
@@ -49,6 +50,7 @@ public class Order {
     @Column(precision = 19, scale = 2)
     private BigDecimal totalAmount;
 
+    @Builder.Default
     @OneToMany(mappedBy = "order", cascade = CascadeType.ALL, orphanRemoval = true)
     private List<OrderItem> orderItems = new ArrayList<>();
 
@@ -58,10 +60,8 @@ public class Order {
     @UpdateTimestamp
     private Instant updatedAt;
 
-    public void addOrderItem(OrderItem item){
+    public void addOrderItem(OrderItem item) {
         item.setOrder(this);
         orderItems.add(item);
     }
-
-
 }

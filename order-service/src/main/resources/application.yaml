@@ -1,5 +1,6 @@
 server:
   port: ${SERVER_PORT:8002}
+
 spring:
   application:
     name: order-service
@@ -15,6 +16,7 @@ spring:
     consumer:
       group-id: order-group
   jpa:
+    open-in-view: false
     hibernate:
       ddl-auto: validate
     show-sql: false
@@ -24,16 +26,40 @@ spring:
   sql:
     init:
       mode: never
+  data:
+    web:
+      pageable:
+        max-page-size: 100
+  cloud:
+    openfeign:
+      client:
+        config:
+          default:
+            connectTimeout: 3000
+            readTimeout: 5000
+
+security:
+  internal-key: ${INTERNAL_SERVICE_KEY}
+
 eureka:
   client:
     fetch-registry: true
     service-url:
       defaultZone: http://${EUREKA_SERVICE_URL:localhost:8761}/eureka
+
 management:
+  endpoints:
+    web:
+      exposure:
+        include: health,prometheus
+  endpoint:
+    health:
+      probes:
+        enabled: true
   tracing:
     enabled: true
     sampling:
-      probability: 1.0
+      probability: ${TRACING_SAMPLING_PROBABILITY:1.0}
     propagation:
       type: w3c
     export:
@@ -54,29 +80,20 @@ management:
       export:
         otlp:
           endpoint: http://${JAEGER_SERVICE_URL:localhost:4318}/v1/traces
+
 resilience4j:
   circuitbreaker:
     instances:
-      paymentService:
-        slidingWindowSize: 10
-        failureRateThreshold: 50
-        waitDurationInOpenState: 10s
       inventoryService:
         slidingWindowSize: 10
         failureRateThreshold: 50
         waitDurationInOpenState: 10s
+        ignoreExceptions:
+          - feign.FeignException.Conflict
+          - feign.FeignException.BadRequest
       productService:
         slidingWindowSize: 10
         failureRateThreshold: 50
         waitDurationInOpenState: 10s
-spring.cloud.openfeign.client.config.default.connectTimeout: 3000
-spring.cloud.openfeign.client.config.default.readTimeout: 5000
-security.internal-key: ${INTERNAL_SERVICE_KEY}
-
-spring.data.web.pageable.max-page-size: 100
-
-management.endpoints.web.exposure.include: health,prometheus
-
-management.endpoint.health.probes.enabled: true
-
-spring.jpa.open-in-view: false
+        ignoreExceptions:
+          - feign.FeignException.BadRequest
