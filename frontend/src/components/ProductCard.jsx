@@ -1,6 +1,7 @@
 import React from 'react';
 import { ShoppingBag } from 'lucide-react';
 import { useCart } from '../context/CartContext';
+import { FALLBACK_PRODUCT_IMAGE } from '../utils/placeholderImage';
 
 export default function ProductCard({ product, onSelect }) {
   const { addToCart } = useCart();
@@ -10,28 +11,36 @@ export default function ProductCard({ product, onSelect }) {
     addToCart(product, 1);
   };
 
+  const handleKeyDown = (e) => {
+    if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      onSelect(product);
+    }
+  };
+
   const formattedPrice = new Intl.NumberFormat('en-IN', {
     style: 'currency',
     currency: 'INR',
-    maximumFractionDigits: 0,
-  }).format(product.price);
-
-
-  const fallbackImage = 'https://images.unsplash.com/photo-1523275335684-37898b6baf30?w=500&auto=format&fit=crop&q=60';
+    maximumFractionDigits: 2,
+  }).format(Number(product.price) || 0);
 
   return (
     <div
+      role="button"
+      tabIndex={0}
       onClick={() => onSelect(product)}
-      className="bg-white rounded-xl border border-gray-200/80 hover:border-indigo-300 hover:shadow-lg transition-all duration-200 flex flex-col cursor-pointer p-4 group"
+      onKeyDown={handleKeyDown}
+      className="bg-white rounded-xl border border-gray-200/80 hover:border-indigo-300 hover:shadow-lg focus:outline-none focus:ring-2 focus:ring-indigo-500 transition-all duration-200 flex flex-col cursor-pointer p-4 group"
     >
-      {/* Product Image */}
       <div className="w-full h-48 sm:h-52 overflow-hidden flex items-center justify-center p-2 mb-3 relative bg-gray-50/60 rounded-lg">
         <img
-          src={product.image || fallbackImage}
+          src={product.image || FALLBACK_PRODUCT_IMAGE}
           alt={product.name}
           className="max-h-full max-w-full object-contain group-hover:scale-105 transition-transform duration-300"
           onError={(e) => {
-            e.target.src = fallbackImage;
+            if (e.currentTarget.src !== FALLBACK_PRODUCT_IMAGE) {
+              e.currentTarget.src = FALLBACK_PRODUCT_IMAGE;
+            }
           }}
         />
         {product.category && (
@@ -41,33 +50,23 @@ export default function ProductCard({ product, onSelect }) {
         )}
       </div>
 
-      {/* Product Details */}
       <div className="flex-1 flex flex-col justify-between">
         <div>
           <h3 className="text-sm font-semibold text-gray-800 line-clamp-2 leading-snug group-hover:text-indigo-600 transition-colors">
             {product.name}
           </h3>
-
-          <p className="text-xs text-gray-500 mt-1 line-clamp-2">
-            {product.description || 'Quality tested genuine product with manufacturer warranty.'}
-          </p>
-
-
+          {product.description && (
+            <p className="text-xs text-gray-500 mt-1 line-clamp-2">
+              {product.description}
+            </p>
+          )}
         </div>
 
-        {/* Pricing and CTA */}
         <div className="mt-3 pt-3 border-t border-gray-100 flex items-center justify-between">
-          <div>
-            <div className="flex items-baseline gap-1.5">
-              <span className="text-base font-bold text-gray-900">
-                {formattedPrice}
-              </span>
-
-            </div>
-
-          </div>
+          <span className="text-base font-bold text-gray-900">{formattedPrice}</span>
 
           <button
+            type="button"
             onClick={handleAddToCart}
             className="bg-indigo-600 hover:bg-indigo-700 text-white font-medium px-3 py-1.5 rounded-lg text-xs flex items-center gap-1.5 shadow-sm transition"
             title="Add to Cart"
