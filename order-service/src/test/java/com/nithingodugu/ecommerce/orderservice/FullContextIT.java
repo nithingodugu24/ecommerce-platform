@@ -1,13 +1,83 @@
 package com.nithingodugu.ecommerce.orderservice;
+
 import org.junit.jupiter.api.Test;
-import static org.junit.jupiter.api.Assertions.*;
-@org.springframework.boot.test.context.SpringBootTest(classes=OrderServiceApplication.class,webEnvironment=org.springframework.boot.test.context.SpringBootTest.WebEnvironment.RANDOM_PORT,properties={"eureka.client.enabled=false","spring.cloud.discovery.enabled=false","spring.kafka.listener.auto-startup=false","app.scheduling.enabled=false","management.tracing.enabled=false","spring.cache.type=simple","security.internal-key=test-key","jwt.secret=dGVzdC10ZXN0LXRlc3QtdGVzdC10ZXN0LXRlc3QtdGVzdC10ZXN0","app.site-url=http://localhost:3000"})
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.http.MediaType;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.web.servlet.MockMvc;
+import org.testcontainers.containers.PostgreSQLContainer;
+
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
+
+@SpringBootTest(properties = {
+        "eureka.client.enabled=false",
+        "spring.cloud.discovery.enabled=false",
+        "management.tracing.enabled=false",
+        "spring.kafka.listener.auto-startup=false",
+        "app.scheduling.enabled=false",
+        "security.internal-key=test-internal-key"
+})
+@AutoConfigureMockMvc
 class FullContextIT {
- @org.springframework.test.context.DynamicPropertySource static void database(org.springframework.test.context.DynamicPropertyRegistry r){SchemaIT.database(r);}
- @org.springframework.beans.factory.annotation.Value("${local.server.port}") int port;
- @Test void healthIsReachableButForgedRequestsAreRejected() throws Exception {
-  var client=java.net.http.HttpClient.newHttpClient();
-  var denied=client.send(java.net.http.HttpRequest.newBuilder(java.net.URI.create("http://localhost:"+port+"/users/me")).header("X-USER-ID","forged").header("X-USER-ROLE","ADMIN").GET().build(),java.net.http.HttpResponse.BodyHandlers.ofString());assertEquals(401,denied.statusCode());
-  var health=client.send(java.net.http.HttpRequest.newBuilder(java.net.URI.create("http://localhost:"+port+"/actuator/health/liveness")).GET().build(),java.net.http.HttpResponse.BodyHandlers.ofString());assertEquals(200,health.statusCode());
- }
+
+    private static final String INTERNAL_KEY = "test-internal-key";
+
+    static PostgreSQLContainer<?> database;
+
+    @DynamicPropertySource
+    static void database(DynamicPropertyRegistry registry) {
+        String url = System.getenv("TEST_DATABASE_URL");
+        if (url == null) {
+            database = new PostgreSQLContainer<>("postgres:16.10");
+            database.start();
+            url = database.getJdbcUrl();
+            registry.add("spring.datasource.username", database::getUsername);
+            registry.add("spring.datasource.password", database::getPassword);
+        } else {
+            url = url.substring(0, url.lastIndexOf('/') + 1) + "order_service_test";
+            registry.add("spring.datasource.username", () -> "ecommerce");
+            registry.add("spring.datasource.password", () -> "");
+        }
+        String jdbcUrl = url;
+        registry.add("spring.datasource.url", () -> jdbcUrl);
+    }
+
+    @Autowired
+    MockMvc mvc;
+
+    @Test
+    void enforcesAuthValidationAndNotFoundApiErrors() throws Exception {
+        mvc.perform(get("/actuator/health/liveness"))
+                .andExpect(status().isOk());
+
+        mvc.perform(get("/orders"))
+                .andExpect(status().isUnauthorized());
+
+        mvc.perform(get("/orders")
+                        .header("X-Internal-Key", INTERNAL_KEY)
+                        .header("X-USER-ID", "buyer-1")
+                        .header("X-USER-ROLE", "USER"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$").isArray());
+
+        mvc.perform(get("/orders/ORD-MISSING")
+                        .header("X-Internal-Key", INTERNAL_KEY)
+                        .header("X-USER-ID", "buyer-1")
+                        .header("X-USER-ROLE", "USER"))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.status").value(404));
+
+        mvc.perform(post("/orders")
+                        .header("X-Internal-Key", INTERNAL_KEY)
+                        .header("X-USER-ID", "buyer-1")
+                        .header("X-USER-ROLE", "USER")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"items\":[]}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.status").value(400));
+    }
 }

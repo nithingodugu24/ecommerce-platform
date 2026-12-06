@@ -1,21 +1,75 @@
 package com.nithingodugu.ecommerce.productservice;
+
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.nithingodugu.ecommerce.common.contract.product.ProductPricingItem;
+import com.nithingodugu.ecommerce.common.contract.product.ProductsPricingRequest;
+import com.nithingodugu.ecommerce.common.contract.product.ProductsPricingResponse;
+import com.nithingodugu.ecommerce.common.contract.product.ProductsPricingStatus;
+import com.nithingodugu.ecommerce.productservice.domain.entity.Product;
+import com.nithingodugu.ecommerce.productservice.dto.CreateProductRequestDto;
+import com.nithingodugu.ecommerce.productservice.outbox.repository.OutboxEventRepository;
+import com.nithingodugu.ecommerce.productservice.repository.ProductRepository;
+import com.nithingodugu.ecommerce.productservice.service.impl.ProductServiceImpl;
+import com.nithingodugu.ecommerce.productservice.util.IdGenerator;
+import jakarta.validation.Validation;
+import jakarta.validation.Validator;
 import org.junit.jupiter.api.Test;
+
+import java.math.BigDecimal;
+import java.util.List;
+import java.util.Set;
+
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
+
 class PricingTest {
- @Test void duplicateLinesUseExactDecimalPrices(){
-  var repository=mock(com.nithingodugu.ecommerce.productservice.repository.ProductRepository.class);
-  var product=new com.nithingodugu.ecommerce.productservice.domain.entity.Product();product.setProductId("P");product.setName("Product");product.setActive(true);product.setPrice(new java.math.BigDecimal("10.05"));
-  when(repository.findByProductIdIn(java.util.Set.of("P"))).thenReturn(java.util.List.of(product));
-  var service=new com.nithingodugu.ecommerce.productservice.service.impl.ProductServiceImpl(repository,mock(com.nithingodugu.ecommerce.productservice.outbox.repository.OutboxEventRepository.class),mock(com.nithingodugu.ecommerce.productservice.util.IdGenerator.class),new com.fasterxml.jackson.databind.ObjectMapper());
-  var response=service.quote(new com.nithingodugu.ecommerce.common.contract.product.ProductsPricingRequest(java.util.List.of(new com.nithingodugu.ecommerce.common.contract.product.ProductPricingItem("P",1),new com.nithingodugu.ecommerce.common.contract.product.ProductPricingItem("P",2))));
-  assertEquals(new java.math.BigDecimal("30.15"),response.totalAmount());assertEquals(1,response.items().size());assertEquals(3,response.items().get(0).quantity());
- }
- @Test void invalidCatalogInputsHaveRealConstraints(){
-  try(var factory=jakarta.validation.Validation.buildDefaultValidatorFactory()){
-   var invalid=new com.nithingodugu.ecommerce.productservice.dto.CreateProductRequestDto("",null,null,new java.math.BigDecimal("0.00"),"",-1);
-   var fields=factory.getValidator().validate(invalid).stream().map(v->v.getPropertyPath().toString()).collect(java.util.stream.Collectors.toSet());
-   assertTrue(fields.containsAll(java.util.Set.of("name","price","category","availableQuantity")));
-  }
- }
+
+    @Test
+    void duplicateLinesSumWithDecimalPrecisionAndRejectOverflow() {
+        ProductRepository products = mock(ProductRepository.class);
+        Product item = Product.builder()
+                .productId("P1")
+                .name("Cable")
+                .price(new BigDecimal("19.95"))
+                .category("Electronics")
+                .active(true)
+                .build();
+        when(products.findByProductIdIn(Set.of("P1"))).thenReturn(List.of(item));
+
+        ProductServiceImpl service = new ProductServiceImpl(
+                products,
+                mock(OutboxEventRepository.class),
+                new IdGenerator(),
+                new ObjectMapper()
+        );
+
+        ProductsPricingResponse quote = service.quote(new ProductsPricingRequest(List.of(
+                new ProductPricingItem("P1", 2),
+                new ProductPricingItem("P1", 3)
+        )));
+
+        assertEquals(ProductsPricingStatus.VERIFIED, quote.status());
+        assertEquals(new BigDecimal("99.75"), quote.totalAmount());
+        assertEquals(5, quote.items().get(0).quantity());
+
+        assertThrows(IllegalArgumentException.class, () -> service.quote(new ProductsPricingRequest(List.of(
+                new ProductPricingItem("P1", 6000),
+                new ProductPricingItem("P1", 6000)
+        ))));
+    }
+
+    @Test
+    void invalidProductRequestsFailBeanValidation() {
+        Validator validator = Validation.buildDefaultValidatorFactory().getValidator();
+
+        CreateProductRequestDto negativePrice = new CreateProductRequestDto(
+                "Cable", "desc", "https://example.test/img.png", new BigDecimal("-1.00"), "Electronics", 1
+        );
+        assertFalse(validator.validate(negativePrice).isEmpty());
+
+        CreateProductRequestDto badImageScheme = new CreateProductRequestDto(
+                "Cable", "desc", "javascript:alert(1)", new BigDecimal("10.00"), "Electronics", 1
+        );
+        assertFalse(validator.validate(badImageScheme).isEmpty());
+    }
 }

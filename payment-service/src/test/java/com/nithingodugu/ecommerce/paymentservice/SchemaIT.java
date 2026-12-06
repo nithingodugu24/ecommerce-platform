@@ -206,4 +206,46 @@ class SchemaIT {
         assertEquals(PaymentStatus.REFUNDED, payments.findByPaymentId("refund-payment").orElseThrow().getStatus());
         verify(stripe, times(1)).refund("refund-payment-retry-1", "pi_retry");
     }
+
+    @Test
+    void permanentProviderRejectionEscalatesToRefundFailedAndBlocksLateWebhookRevival() throws Exception {
+        jdbc.execute("truncate payments, outbox_events, processed_events restart identity");
+        reset(stripe);
+        when(stripe.getCurrency()).thenReturn("inr");
+
+        Payment payment = new Payment();
+        payment.setPaymentId("perm-fail-pay");
+        payment.setOrderId("perm-fail-order");
+        payment.setAmount(new BigDecimal("25.00"));
+        payment.setStatus(PaymentStatus.REFUND_PENDING);
+        payment.setProviderSession("cs_perm_1");
+        payment.setProviderReference("pi_perm_1");
+        payment.setCancelRequested(true);
+        payments.saveAndFlush(payment);
+
+        when(stripe.refund("perm-fail-pay", "pi_perm_1"))
+                .thenThrow(new com.nithingodugu.ecommerce.paymentservice.exceptions.ProviderRejectedException("charge_already_refunded"));
+
+        service.refundPending("perm-fail-pay");
+        Payment failed = payments.findByPaymentId("perm-fail-pay").orElseThrow();
+        assertEquals(PaymentStatus.REFUND_FAILED, failed.getStatus());
+        assertEquals("PROVIDER_REJECTED", failed.getErrorCode());
+
+        // A second distinct Stripe success event must not reset REFUND_FAILED back to REFUND_PENDING
+        ObjectNode replayEvent = mapper.createObjectNode();
+        replayEvent.put("id", "evt_second_success");
+        replayEvent.put("type", "checkout.session.completed");
+        ObjectNode object = replayEvent.putObject("data").putObject("object");
+        object.put("client_reference_id", "perm-fail-pay");
+        object.put("id", "cs_perm_1");
+        object.put("amount_total", 2500);
+        object.put("currency", "inr");
+        object.put("payment_status", "paid");
+        object.put("payment_intent", "pi_perm_1");
+
+        when(stripe.verify(any(byte[].class), eq("sig-replay"))).thenReturn(replayEvent);
+        service.handleProviderWebhook("body", "sig-replay");
+
+        assertEquals(PaymentStatus.REFUND_FAILED, payments.findByPaymentId("perm-fail-pay").orElseThrow().getStatus());
+    }
 }
