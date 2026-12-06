@@ -8,7 +8,7 @@
         <encoder class="net.logstash.logback.encoder.LogstashEncoder">
             <includeMdc>true</includeMdc>
             <customFields>{"service":"${SERVICE_NAME}","env":"${ENV}"}</customFields>
-            <mdcKeyAllowList>traceId,spanId</mdcKeyAllowList>
+            <mdcKeyAllowList>traceId,spanId,requestId,userId</mdcKeyAllowList>
 
             <fieldNames>
                 <timestamp>timestamp</timestamp>

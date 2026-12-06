@@ -1,10 +1,9 @@
 package com.nithingodugu.ecommerce.cartservice.dto;
 
-import lombok.*;
-
+import java.math.BigDecimal;
 import java.util.List;
 
 public record CartResponse(
-        List<CartItemResponse> items
-) {
-}
+        List<CartItemResponse> items,
+        BigDecimal subtotal
+) {}

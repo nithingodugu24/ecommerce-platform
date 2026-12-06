@@ -4,7 +4,8 @@ server:
 spring:
   application:
     name: api-gateway
-
+  reactor:
+    context-propagation: auto
   cloud:
     gateway:
       globalcors:
@@ -15,6 +16,7 @@ spring:
               - GET
               - POST
               - PUT
+              - PATCH
               - DELETE
               - OPTIONS
             allowedHeaders: "*"
@@ -60,16 +62,6 @@ spring:
                 name: orderService
                 fallbackUri: forward:/fallback/order
 
-        - id: inventory-service
-          uri: lb://INVENTORY-SERVICE
-          predicates:
-            - Path=/inventory/**
-          filters:
-            - name: CircuitBreaker
-              args:
-                name: inventoryService
-                fallbackUri: forward:/fallback/inventory
-
         - id: admin-inventory-service
           uri: lb://INVENTORY-SERVICE
           predicates:
@@ -100,10 +92,12 @@ spring:
                 name: cartService
                 fallbackUri: forward:/fallback/cart
 
-  reactor:
-    context-propagation: auto
 security:
-  public-endpoints: /auth,/products,/payments/webhook
+  public-endpoints: /auth,/products,/payments/webhook,/actuator/health,/actuator/prometheus
+  internal-key: ${INTERNAL_SERVICE_KEY}
+  rate-limit:
+    auth-per-minute: ${RATE_LIMIT_AUTH_PER_MINUTE:20}
+    checkout-per-minute: ${RATE_LIMIT_CHECKOUT_PER_MINUTE:30}
 
 eureka:
   client:
@@ -114,92 +108,77 @@ jwt:
   secret: ${JWT_SECRET}
 
 management:
+  endpoints:
+    web:
+      exposure:
+        include: health,prometheus
+  endpoint:
+    health:
+      probes:
+        enabled: true
+  health:
+    readinessstate:
+      enabled: true
+    livenessstate:
+      enabled: true
   tracing:
     sampling:
-      probability: 1.0  #dev
+      probability: ${TRACING_SAMPLING_PROBABILITY:1.0}
   otlp:
     tracing:
       endpoint: http://${JAEGER_SERVICE_URL:localhost:4318}/v1/traces
 
-
 resilience4j:
-
   circuitbreaker:
     instances:
-
       authService:
         slidingWindowSize: 20
         minimumNumberOfCalls: 10
         failureRateThreshold: 50
         waitDurationInOpenState: 15s
-
       productService:
         slidingWindowSize: 20
         minimumNumberOfCalls: 10
         failureRateThreshold: 50
         waitDurationInOpenState: 15s
-
       adminProductService:
         slidingWindowSize: 20
         minimumNumberOfCalls: 10
         failureRateThreshold: 50
         waitDurationInOpenState: 15s
-
       orderService:
         slidingWindowSize: 20
         minimumNumberOfCalls: 10
         failureRateThreshold: 50
         waitDurationInOpenState: 15s
-
-      inventoryService:
-        slidingWindowSize: 20
-        minimumNumberOfCalls: 10
-        failureRateThreshold: 50
-        waitDurationInOpenState: 15s
-
       adminInventoryService:
         slidingWindowSize: 20
         minimumNumberOfCalls: 10
         failureRateThreshold: 50
         waitDurationInOpenState: 15s
-
       paymentService:
         slidingWindowSize: 20
         minimumNumberOfCalls: 10
         failureRateThreshold: 50
         waitDurationInOpenState: 15s
-
       cartService:
         slidingWindowSize: 20
         minimumNumberOfCalls: 10
         failureRateThreshold: 50
         waitDurationInOpenState: 15s
-
-
   timelimiter:
     instances:
-
       authService:
         timeoutDuration: 5s
-
       productService:
         timeoutDuration: 5s
-
       adminProductService:
         timeoutDuration: 5s
-
       orderService:
-        timeoutDuration: 5s
-
-      inventoryService:
-        timeoutDuration: 5s
-
+        timeoutDuration: 10s
       adminInventoryService:
         timeoutDuration: 5s
-
       paymentService:
-        timeoutDuration: 5s
-
+        timeoutDuration: 15s
       cartService:
-        timeoutDuration: 5s
-security.internal-key: ${INTERNAL_SERVICE_KEY}
+        timeoutDuration: 10s

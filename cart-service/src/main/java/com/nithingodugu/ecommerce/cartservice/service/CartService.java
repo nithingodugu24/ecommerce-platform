@@ -3,7 +3,6 @@ package com.nithingodugu.ecommerce.cartservice.service;
 import com.nithingodugu.ecommerce.cartservice.contract.OrderResponse;
 import com.nithingodugu.ecommerce.cartservice.dto.AddToCartRequest;
 import com.nithingodugu.ecommerce.cartservice.dto.CartResponse;
-import org.springframework.stereotype.Service;
 
 public interface CartService {
 

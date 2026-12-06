@@ -7,8 +7,9 @@ import org.springframework.stereotype.Component;
 @Component
 public class Mappers {
 
-    public UserProfileResponse mapUserToUserProfileResponse(User user){
+    public UserProfileResponse mapUserToUserProfileResponse(User user) {
         return new UserProfileResponse(
+                user.getId(),
                 user.getEmail(),
                 user.getRole(),
                 user.getStatus(),

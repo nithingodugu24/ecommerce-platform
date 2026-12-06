@@ -7,9 +7,9 @@ import lombok.Setter;
 import java.math.BigDecimal;
 
 @Entity
+@Table(name = "cart_items")
 @Getter
 @Setter
-@Table(name = "cart_items")
 public class CartItem {
 
     @Id
@@ -21,10 +21,10 @@ public class CartItem {
 
     private int quantity;
 
-    @Column(nullable = false, precision=19, scale=2)
-    private BigDecimal  priceSnapshot;
+    @Column(nullable = false, precision = 19, scale = 2)
+    private BigDecimal priceSnapshot;
 
-    @ManyToOne
-    @JoinColumn(name = "cart_id",nullable = false)
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "cart_id", nullable = false)
     private Cart cart;
 }

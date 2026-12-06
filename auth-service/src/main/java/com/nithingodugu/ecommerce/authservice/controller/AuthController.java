@@ -1,15 +1,20 @@
 package com.nithingodugu.ecommerce.authservice.controller;
 
-import com.nithingodugu.ecommerce.authservice.dto.*;
+import com.nithingodugu.ecommerce.authservice.dto.AuthTokens;
+import com.nithingodugu.ecommerce.authservice.dto.LoginRequest;
+import com.nithingodugu.ecommerce.authservice.dto.LoginResponse;
+import com.nithingodugu.ecommerce.authservice.dto.RegisterRequest;
+import com.nithingodugu.ecommerce.authservice.dto.RegisterResponse;
 import com.nithingodugu.ecommerce.authservice.security.jwt.JwtUtil;
 import com.nithingodugu.ecommerce.authservice.service.AuthService;
-import com.nithingodugu.ecommerce.authservice.service.UserService;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseCookie;
+import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.web.bind.annotation.*;
 
 @RestController
@@ -18,12 +23,14 @@ import org.springframework.web.bind.annotation.*;
 public class AuthController {
 
     private final JwtUtil jwtUtil;
-    @org.springframework.beans.factory.annotation.Value("${security.cookie-secure:false}") private boolean cookieSecure;
     private final AuthService authService;
+
+    @Value("${security.cookie-secure:false}")
+    private boolean cookieSecure;
 
     @PostMapping("/register")
     @ResponseStatus(HttpStatus.CREATED)
-    public RegisterResponse register(@Valid @RequestBody RegisterRequest request){
+    public RegisterResponse register(@Valid @RequestBody RegisterRequest request) {
         return authService.register(request);
     }
 
@@ -31,20 +38,9 @@ public class AuthController {
     public LoginResponse login(
             @Valid @RequestBody LoginRequest request,
             HttpServletResponse response
-    ){
+    ) {
         AuthTokens authTokens = authService.login(request);
-
-        ResponseCookie refreshCookie = ResponseCookie.from(
-                "refresh_token", authTokens.refreshToken()
-        )
-                .httpOnly(true)
-                .secure(cookieSecure)
-                .sameSite("Strict")
-                .path("/auth")
-                .maxAge(jwtUtil.getRefreshExpiration())
-                .build();
-
-        response.addHeader(HttpHeaders.SET_COOKIE, refreshCookie.toString());
+        addRefreshCookie(response, authTokens.refreshToken(), jwtUtil.getRefreshExpiration());
 
         return new LoginResponse(
                 authTokens.userId(),
@@ -59,23 +55,15 @@ public class AuthController {
     @PostMapping("/refresh")
     @ResponseStatus(HttpStatus.OK)
     public LoginResponse refresh(
-            @CookieValue(name = "refresh_token") String refreshToken,
+            @CookieValue(name = "refresh_token", required = false) String refreshToken,
             HttpServletResponse response
-    ){
+    ) {
+        if (refreshToken == null || refreshToken.isBlank()) {
+            throw new BadCredentialsException("Refresh token cookie is missing");
+        }
 
         AuthTokens authTokens = authService.refresh(refreshToken);
-
-        ResponseCookie refreshCookie = ResponseCookie.from(
-                        "refresh_token", authTokens.refreshToken()
-                )
-                .httpOnly(true)
-                .secure(cookieSecure)
-                .sameSite("Strict")
-                .path("/auth")
-                .maxAge(jwtUtil.getRefreshExpiration())
-                .build();
-
-        response.addHeader(HttpHeaders.SET_COOKIE, refreshCookie.toString());
+        addRefreshCookie(response, authTokens.refreshToken(), jwtUtil.getRefreshExpiration());
 
         return new LoginResponse(
                 authTokens.userId(),
@@ -90,20 +78,23 @@ public class AuthController {
     @PostMapping("/logout")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void logout(
-            @CookieValue(name = "refresh_token") String refreshToken,
-            HttpServletResponse response) {
-        authService.logout(refreshToken);
+            @CookieValue(name = "refresh_token", required = false) String refreshToken,
+            HttpServletResponse response
+    ) {
+        if (refreshToken != null && !refreshToken.isBlank()) {
+            authService.logout(refreshToken);
+        }
+        addRefreshCookie(response, "", 0);
+    }
 
-        ResponseCookie deleteCookie = ResponseCookie.from(
-                "refresh_token", ""
-        )
+    private void addRefreshCookie(HttpServletResponse response, String value, long maxAgeSeconds) {
+        ResponseCookie cookie = ResponseCookie.from("refresh_token", value)
                 .httpOnly(true)
                 .secure(cookieSecure)
                 .sameSite("Strict")
                 .path("/auth")
-                .maxAge(0)
+                .maxAge(maxAgeSeconds)
                 .build();
-
-        response.addHeader(HttpHeaders.SET_COOKIE, deleteCookie.toString());
+        response.addHeader(HttpHeaders.SET_COOKIE, cookie.toString());
     }
 }

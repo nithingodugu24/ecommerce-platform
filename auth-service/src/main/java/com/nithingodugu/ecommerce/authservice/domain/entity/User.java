@@ -20,7 +20,8 @@ import java.util.UUID;
 @Table(name = "users")
 @Getter
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
-public class User implements UserDetails{
+public class User implements UserDetails {
+
     @Id
     @GeneratedValue(strategy = GenerationType.UUID)
     private UUID id;
@@ -50,8 +51,16 @@ public class User implements UserDetails{
         this.createdAt = LocalDateTime.now();
     }
 
-    public void changePassword(String newPasswordHash){
+    public void changePassword(String newPasswordHash) {
         this.passwordHash = newPasswordHash;
+    }
+
+    public void disable() {
+        this.status = UserStatus.DISABLED;
+    }
+
+    public void enable() {
+        this.status = UserStatus.ACTIVE;
     }
 
     @Override
@@ -64,16 +73,13 @@ public class User implements UserDetails{
         return email;
     }
 
-    public void disable(){
-        this.status = UserStatus.DISABLED;
+    @Override
+    public boolean isEnabled() {
+        return status == UserStatus.ACTIVE;
     }
 
     @Override
     public Collection<? extends GrantedAuthority> getAuthorities() {
-        return List.of(
-                new SimpleGrantedAuthority("ROLE_" + role.name())
-        );
-
+        return List.of(new SimpleGrantedAuthority("ROLE_" + role.name()));
     }
-
 }

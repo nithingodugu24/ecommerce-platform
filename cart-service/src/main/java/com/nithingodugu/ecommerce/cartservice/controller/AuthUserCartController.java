@@ -5,6 +5,7 @@ import com.nithingodugu.ecommerce.cartservice.dto.AddToCartRequest;
 import com.nithingodugu.ecommerce.cartservice.dto.CartResponse;
 import com.nithingodugu.ecommerce.cartservice.dto.UpdateCartItemRequest;
 import com.nithingodugu.ecommerce.cartservice.service.CartService;
+import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -19,19 +20,16 @@ public class AuthUserCartController {
 
     private final CartService cartService;
 
-    @GetMapping()
-    public CartResponse getCart(
-            @AuthenticationPrincipal String userId
-    ){
+    @GetMapping
+    public CartResponse getCart(@AuthenticationPrincipal String userId) {
         return cartService.getCart(userId);
     }
 
-    @PostMapping()
+    @PostMapping
     public CartResponse addToCart(
             @AuthenticationPrincipal String userId,
-            @jakarta.validation.Valid @RequestBody AddToCartRequest request
-
-            ){
+            @Valid @RequestBody AddToCartRequest request
+    ) {
         return cartService.addToCart(userId, request);
     }
 
@@ -39,7 +37,7 @@ public class AuthUserCartController {
     public CartResponse updateItemQuantity(
             @AuthenticationPrincipal String userId,
             @PathVariable String productId,
-            @jakarta.validation.Valid @RequestBody UpdateCartItemRequest request
+            @Valid @RequestBody UpdateCartItemRequest request
     ) {
         return cartService.updateItemQuantity(userId, productId, request.quantity());
     }
@@ -53,7 +51,7 @@ public class AuthUserCartController {
     }
 
     @DeleteMapping
-    @ResponseStatus(HttpStatus  .NO_CONTENT)
+    @ResponseStatus(HttpStatus.NO_CONTENT)
     public void clearCart(@AuthenticationPrincipal String userId) {
         cartService.clearCart(userId);
     }
@@ -63,7 +61,4 @@ public class AuthUserCartController {
     public OrderResponse checkout(@AuthenticationPrincipal String userId) {
         return cartService.checkout(userId);
     }
-
-
-
 }
