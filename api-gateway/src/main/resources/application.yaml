@@ -62,6 +62,16 @@ spring:
                 name: orderService
                 fallbackUri: forward:/fallback/order
 
+        - id: admin-order-service
+          uri: lb://ORDER-SERVICE
+          predicates:
+            - Path=/admin/orders/**
+          filters:
+            - name: CircuitBreaker
+              args:
+                name: adminOrderService
+                fallbackUri: forward:/fallback/order
+
         - id: admin-inventory-service
           uri: lb://INVENTORY-SERVICE
           predicates:
@@ -151,6 +161,11 @@ resilience4j:
         minimumNumberOfCalls: 10
         failureRateThreshold: 50
         waitDurationInOpenState: 15s
+      adminOrderService:
+        slidingWindowSize: 20
+        minimumNumberOfCalls: 10
+        failureRateThreshold: 50
+        waitDurationInOpenState: 15s
       adminInventoryService:
         slidingWindowSize: 20
         minimumNumberOfCalls: 10
@@ -175,6 +190,8 @@ resilience4j:
       adminProductService:
         timeoutDuration: 5s
       orderService:
+        timeoutDuration: 10s
+      adminOrderService:
         timeoutDuration: 10s
       adminInventoryService:
         timeoutDuration: 5s

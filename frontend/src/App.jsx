@@ -11,7 +11,7 @@ import PaymentModal from './components/PaymentModal';
 import OrdersView from './components/OrdersView';
 import AuthModal from './components/AuthModal';
 import AccountModal from './components/AccountModal';
-import AdminModal from './components/AdminModal';
+import AdminPanel from './components/admin/AdminPanel';
 import { api } from './api/client';
 import { MOCK_PRODUCTS } from './api/mockData';
 import { ChevronLeft, ChevronRight, RefreshCw, ShoppingBag, ArrowRight, AlertCircle } from 'lucide-react';
@@ -130,6 +130,8 @@ function MainApp() {
   const handleSearch = (term) => {
     setActiveSearch(term.trim());
     setPage(0);
+    setIsOrdersOpen(false);
+    setIsAdminOpen(false);
   };
 
   const handleCategorySelect = (category) => {
@@ -157,8 +159,14 @@ function MainApp() {
         onSearch={handleSearch}
         onOpenAuth={() => setIsAuthOpen(true)}
         onOpenAccount={() => setIsAccountOpen(true)}
-        onOpenOrders={() => setIsOrdersOpen(true)}
-        onOpenAdmin={() => setIsAdminOpen(true)}
+        onOpenOrders={() => {
+          setIsAdminOpen(false);
+          setIsOrdersOpen(true);
+        }}
+        onOpenAdmin={() => {
+          setIsOrdersOpen(false);
+          setIsAdminOpen(true);
+        }}
         useMock={useMock}
         setUseMock={setUseMock}
       />
@@ -184,7 +192,15 @@ function MainApp() {
         </div>
       )}
 
-      {isOrdersOpen ? (
+      {isAdminOpen ? (
+        <main className="flex-1">
+          <AdminPanel
+            onBackToStorefront={() => setIsAdminOpen(false)}
+            onCatalogMutated={reloadProducts}
+            onOpenAuth={() => setIsAuthOpen(true)}
+          />
+        </main>
+      ) : isOrdersOpen ? (
         <main className="flex-1">
           <OrdersView
             onPay={setActivePaymentOrder}
@@ -368,15 +384,6 @@ function MainApp() {
             setIsAccountOpen(false);
             setIsAuthOpen(true);
           }}
-        />
-      )}
-
-      {isAdminOpen && (
-        <AdminModal
-          catalogProducts={products}
-          onClose={() => setIsAdminOpen(false)}
-          onProductCreated={reloadProducts}
-          onOpenAuth={() => setIsAuthOpen(true)}
         />
       )}
 

@@ -1,7 +1,10 @@
 package com.nithingodugu.ecommerce.inventoryservice.repository;
 
 import com.nithingodugu.ecommerce.inventoryservice.domain.entity.Inventory;
+import com.nithingodugu.ecommerce.inventoryservice.domain.enums.InventoryStatus;
 import jakarta.persistence.LockModeType;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Modifying;
@@ -64,4 +67,34 @@ public interface InventoryRepository extends JpaRepository<Inventory, Long> {
     Optional<Inventory> findForUpdate(@Param("productId") String productId);
 
     List<Inventory> findAllByProductIdIn(List<String> productIds);
+
+    @Query("""
+            select i from Inventory i
+            where (:status is null or i.status = :status)
+              and (:searchPattern = '' or lower(i.productId) like :searchPattern escape '\\')
+              and (:lowStockOnly = false or i.availableQuantity <= :lowStockThreshold)
+            """)
+    Page<Inventory> findAdminInventory(
+            @Param("searchPattern") String searchPattern,
+            @Param("status") InventoryStatus status,
+            @Param("lowStockOnly") boolean lowStockOnly,
+            @Param("lowStockThreshold") int lowStockThreshold,
+            Pageable pageable
+    );
+
+    long countByStatus(InventoryStatus status);
+
+    long countByStatusAndAvailableQuantity(InventoryStatus status, Integer availableQuantity);
+
+    long countByStatusAndAvailableQuantityGreaterThanAndAvailableQuantityLessThanEqual(
+            InventoryStatus status,
+            Integer minExclusive,
+            Integer maxInclusive
+    );
+
+    @Query("select coalesce(sum(i.availableQuantity), 0) from Inventory i where i.status = 'ACTIVE'")
+    long sumActiveAvailableQuantity();
+
+    @Query("select coalesce(sum(i.reservedQuantity), 0) from Inventory i where i.status = 'ACTIVE'")
+    long sumActiveReservedQuantity();
 }
