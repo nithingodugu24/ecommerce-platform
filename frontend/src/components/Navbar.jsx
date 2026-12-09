@@ -200,7 +200,7 @@ export default function Navbar({
                 type="button"
                 onClick={onOpenAdmin}
                 className="flex items-center gap-1.5 font-medium text-xs px-2.5 py-1.5 rounded-lg bg-purple-700 hover:bg-purple-800 text-white shadow-sm transition"
-                title="Manage Products and Inventory"
+                title="Open Admin Panel"
               >
                 <ShieldCheck size={14} />
                 <span className="hidden sm:inline">Admin</span>

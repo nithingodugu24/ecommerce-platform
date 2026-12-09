@@ -20,6 +20,8 @@ import com.nithingodugu.ecommerce.orderservice.config.TransactionLocks;
 import com.nithingodugu.ecommerce.orderservice.domain.entity.Order;
 import com.nithingodugu.ecommerce.orderservice.domain.entity.OrderItem;
 import com.nithingodugu.ecommerce.orderservice.domain.enums.OrderStatus;
+import com.nithingodugu.ecommerce.orderservice.dto.AdminOrderResponse;
+import com.nithingodugu.ecommerce.orderservice.dto.AdminOrderSummaryResponse;
 import com.nithingodugu.ecommerce.orderservice.dto.CreateOrderRequest;
 import com.nithingodugu.ecommerce.orderservice.dto.OrderItemRequest;
 import com.nithingodugu.ecommerce.orderservice.dto.OrderItemResponse;
@@ -36,6 +38,8 @@ import io.opentelemetry.api.trace.Span;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.slf4j.MDC;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Transactional;
@@ -44,9 +48,11 @@ import org.springframework.transaction.support.TransactionTemplate;
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.TreeMap;
 import java.util.UUID;
 
@@ -58,6 +64,7 @@ import static net.logstash.logback.argument.StructuredArguments.kv;
 public class OrderServiceImpl implements OrderService {
 
     private static final int MAX_ITEM_QUANTITY = 10000;
+    private static final Set<String> ALLOWED_SORT_FIELDS = Set.of("id", "orderId", "createdAt", "updatedAt", "totalAmount", "orderStatus");
 
     private final OrderRepository orders;
     private final OutboxEventRepository outbox;
@@ -235,6 +242,53 @@ public class OrderServiceImpl implements OrderService {
 
     @Override
     @Transactional(readOnly = true)
+    public Page<AdminOrderResponse> getAdminOrders(OrderStatus status, String search, Pageable pageable) {
+        validateSort(pageable);
+        String pattern = buildLikePattern(search);
+        return orders.findAdminOrders(status, pattern, pageable)
+                .map(this::adminResponse);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public AdminOrderResponse getAdminOrder(String orderId) {
+        return adminResponse(require(orderId));
+    }
+
+    @Override
+    @Transactional
+    public AdminOrderResponse cancelOrderAsAdmin(String orderId) {
+        locks.lock("order:" + orderId);
+        Order order = require(orderId);
+        if (order.getOrderStatus() == OrderStatus.CANCELLED || order.getOrderStatus() == OrderStatus.FAILED) {
+            return adminResponse(order);
+        }
+
+        boolean hadPaymentExposure = order.getOrderStatus() == OrderStatus.CONFIRMED
+                || order.getOrderStatus() == OrderStatus.PENDING;
+        order.setOrderStatus(OrderStatus.CANCELLED);
+        orders.save(order);
+        cancelEvent(order, KafkaTopics.ORDER_CANCELLED, hadPaymentExposure ? order.getTotalAmount() : BigDecimal.ZERO);
+
+        log.info("Order cancelled by admin", kv("orderId", orderId), kv("userId", order.getUserId()));
+        return adminResponse(order);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public AdminOrderSummaryResponse getAdminOrderSummary() {
+        long created = orders.countByOrderStatus(OrderStatus.CREATED);
+        long pending = orders.countByOrderStatus(OrderStatus.PENDING);
+        long confirmed = orders.countByOrderStatus(OrderStatus.CONFIRMED);
+        long cancelled = orders.countByOrderStatus(OrderStatus.CANCELLED);
+        long failed = orders.countByOrderStatus(OrderStatus.FAILED);
+        long total = created + pending + confirmed + cancelled + failed;
+        BigDecimal revenue = Optional.ofNullable(orders.sumConfirmedRevenue()).orElse(BigDecimal.ZERO);
+        return new AdminOrderSummaryResponse(total, created, pending, confirmed, cancelled, failed, revenue);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
     public OrderDetailsResponse getInternalOrderDetails(String userId, String orderId) {
         Order order = orders.findByOrderIdAndUserId(orderId, userId).orElse(null);
         if (order == null) {
@@ -346,5 +400,45 @@ public class OrderServiceImpl implements OrderService {
                 order.getCreatedAt(),
                 order.getDeliveryAddress()
         );
+    }
+
+    private AdminOrderResponse adminResponse(Order order) {
+        return new AdminOrderResponse(
+                order.getOrderId(),
+                order.getUserId(),
+                order.getOrderStatus().name(),
+                order.getTotalAmount(),
+                order.getOrderItems().stream()
+                        .map(i -> new OrderItemResponse(
+                                i.getProductId(),
+                                i.getProductName(),
+                                i.getPrice(),
+                                i.getQuantity()
+                        ))
+                        .toList(),
+                order.getCreatedAt(),
+                order.getUpdatedAt(),
+                order.getDeliveryAddress()
+        );
+    }
+
+    private void validateSort(Pageable pageable) {
+        pageable.getSort().forEach(order -> {
+            if (!ALLOWED_SORT_FIELDS.contains(order.getProperty())) {
+                throw new IllegalArgumentException("Unsupported sort field: " + order.getProperty());
+            }
+        });
+    }
+
+    private String buildLikePattern(String raw) {
+        if (raw == null || raw.isBlank()) {
+            return "";
+        }
+        String escaped = raw.trim()
+                .toLowerCase(Locale.ROOT)
+                .replace("\\", "\\\\")
+                .replace("%", "\\%")
+                .replace("_", "\\_");
+        return "%" + escaped + "%";
     }
 }

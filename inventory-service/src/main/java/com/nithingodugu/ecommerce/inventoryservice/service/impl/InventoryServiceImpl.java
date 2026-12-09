@@ -14,6 +14,7 @@ import com.nithingodugu.ecommerce.inventoryservice.domain.entity.ReservationItem
 import com.nithingodugu.ecommerce.inventoryservice.domain.enums.InventoryStatus;
 import com.nithingodugu.ecommerce.inventoryservice.domain.enums.ReservationStatus;
 import com.nithingodugu.ecommerce.inventoryservice.dto.InventoryResponseDto;
+import com.nithingodugu.ecommerce.inventoryservice.dto.InventorySummaryResponseDto;
 import com.nithingodugu.ecommerce.inventoryservice.dto.InventoryUpdateRequestDto;
 import com.nithingodugu.ecommerce.inventoryservice.exceptions.InventoryNotFoundException;
 import com.nithingodugu.ecommerce.inventoryservice.exceptions.ReservationNotFoundException;
@@ -22,6 +23,8 @@ import com.nithingodugu.ecommerce.inventoryservice.repository.InventoryReservati
 import com.nithingodugu.ecommerce.inventoryservice.service.InventoryService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -29,8 +32,10 @@ import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.TreeMap;
 
 import static net.logstash.logback.argument.StructuredArguments.kv;
@@ -42,6 +47,7 @@ import static net.logstash.logback.argument.StructuredArguments.kv;
 public class InventoryServiceImpl implements InventoryService {
 
     private static final int MAX_ITEM_QUANTITY = 10000;
+    private static final Set<String> ALLOWED_SORT_FIELDS = Set.of("id", "productId", "availableQuantity", "reservedQuantity", "status");
 
     private final InventoryRepository inventoryRepository;
     private final InventoryReservationRepository inventoryReservationRepository;
@@ -261,6 +267,46 @@ public class InventoryServiceImpl implements InventoryService {
     }
 
     @Override
+    @Transactional(readOnly = true)
+    public Page<InventoryResponseDto> getAllInventory(
+            String search,
+            InventoryStatus status,
+            boolean lowStockOnly,
+            int lowStockThreshold,
+            Pageable pageable
+    ) {
+        validateSort(pageable);
+        int threshold = Math.max(0, lowStockThreshold);
+        String pattern = buildLikePattern(search);
+        return inventoryRepository.findAdminInventory(pattern, status, lowStockOnly, threshold, pageable)
+                .map(this::response);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public InventorySummaryResponseDto getInventorySummary(int lowStockThreshold) {
+        int threshold = Math.max(0, lowStockThreshold);
+        long activeSkus = inventoryRepository.countByStatus(InventoryStatus.ACTIVE);
+        long inactiveSkus = inventoryRepository.countByStatus(InventoryStatus.INACTIVE);
+        long outOfStockCount = inventoryRepository.countByStatusAndAvailableQuantity(InventoryStatus.ACTIVE, 0);
+        long lowStockCount = threshold == 0
+                ? 0
+                : inventoryRepository.countByStatusAndAvailableQuantityGreaterThanAndAvailableQuantityLessThanEqual(
+                        InventoryStatus.ACTIVE, 0, threshold);
+        long totalAvailableUnits = inventoryRepository.sumActiveAvailableQuantity();
+        long totalReservedUnits = inventoryRepository.sumActiveReservedQuantity();
+        return new InventorySummaryResponseDto(
+                activeSkus + inactiveSkus,
+                activeSkus,
+                inactiveSkus,
+                outOfStockCount,
+                lowStockCount,
+                totalAvailableUnits,
+                totalReservedUnits
+        );
+    }
+
+    @Override
     public InventoryResponseDto updateInventory(String productId, InventoryUpdateRequestDto request) {
         if (request == null || request.availableQuantity() == null || request.availableQuantity() < 0) {
             throw new IllegalArgumentException("Available quantity must be zero or positive");
@@ -282,5 +328,25 @@ public class InventoryServiceImpl implements InventoryService {
                 inventory.getReservedQuantity(),
                 inventory.getStatus()
         );
+    }
+
+    private void validateSort(Pageable pageable) {
+        pageable.getSort().forEach(order -> {
+            if (!ALLOWED_SORT_FIELDS.contains(order.getProperty())) {
+                throw new IllegalArgumentException("Unsupported sort field: " + order.getProperty());
+            }
+        });
+    }
+
+    private String buildLikePattern(String raw) {
+        if (raw == null || raw.isBlank()) {
+            return "";
+        }
+        String escaped = raw.trim()
+                .toLowerCase(Locale.ROOT)
+                .replace("\\", "\\\\")
+                .replace("%", "\\%")
+                .replace("_", "\\_");
+        return "%" + escaped + "%";
     }
 }

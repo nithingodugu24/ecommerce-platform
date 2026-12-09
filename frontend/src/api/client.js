@@ -245,6 +245,16 @@ export const api = {
   },
 
   admin: {
+    getProducts: async ({ page = 0, size = 20, category = '', search = '', active = null } = {}) => {
+      const params = new URLSearchParams({ page: String(page), size: String(size) });
+      if (category && category !== 'All') params.set('category', category);
+      if (search && search.trim()) params.set('search', search.trim());
+      if (active !== null && active !== undefined && active !== '') {
+        params.set('active', String(active));
+      }
+      return request(`/admin/products?${params.toString()}`);
+    },
+
     createProduct: async (productData) =>
       request('/admin/products', {
         method: 'POST',
@@ -262,10 +272,72 @@ export const api = {
         method: 'DELETE',
       }),
 
+    getInventoryList: async ({
+      page = 0,
+      size = 20,
+      search = '',
+      status = '',
+      lowStockOnly = false,
+      threshold = 10,
+    } = {}) => {
+      const params = new URLSearchParams({
+        page: String(page),
+        size: String(size),
+        lowStockOnly: String(Boolean(lowStockOnly)),
+        threshold: String(threshold),
+      });
+      if (search && search.trim()) params.set('search', search.trim());
+      if (status) params.set('status', status);
+      return request(`/admin/inventory?${params.toString()}`);
+    },
+
+    getInventorySummary: async (threshold = 10) =>
+      request(`/admin/inventory/summary?threshold=${encodeURIComponent(threshold)}`),
+
+    getInventoryByProductId: async (productId) =>
+      request(`/admin/inventory/${encodeURIComponent(productId)}`),
+
     updateInventory: async (productId, quantity) =>
       request(`/admin/inventory/${encodeURIComponent(productId)}`, {
         method: 'POST',
         body: JSON.stringify({ availableQuantity: quantity }),
+      }),
+
+    getOrders: async ({ page = 0, size = 20, status = '', search = '' } = {}) => {
+      const params = new URLSearchParams({ page: String(page), size: String(size) });
+      if (status) params.set('status', status);
+      if (search && search.trim()) params.set('search', search.trim());
+      return request(`/admin/orders?${params.toString()}`);
+    },
+
+    getOrdersSummary: async () => request('/admin/orders/summary'),
+
+    getOrderById: async (orderId) =>
+      request(`/admin/orders/${encodeURIComponent(orderId)}`),
+
+    cancelOrder: async (orderId) =>
+      request(`/admin/orders/${encodeURIComponent(orderId)}/cancel`, {
+        method: 'POST',
+      }),
+
+    getUsers: async ({ page = 0, size = 20, search = '', role = '', status = '' } = {}) => {
+      const params = new URLSearchParams({ page: String(page), size: String(size) });
+      if (search && search.trim()) params.set('search', search.trim());
+      if (role) params.set('role', role);
+      if (status) params.set('status', status);
+      return request(`/users?${params.toString()}`);
+    },
+
+    updateUserStatus: async (userId, status) =>
+      request(`/users/${encodeURIComponent(userId)}/status`, {
+        method: 'PATCH',
+        body: JSON.stringify({ status }),
+      }),
+
+    updateUserRole: async (userId, role) =>
+      request(`/users/${encodeURIComponent(userId)}/role`, {
+        method: 'PATCH',
+        body: JSON.stringify({ role }),
       }),
   },
 };

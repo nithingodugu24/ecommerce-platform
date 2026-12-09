@@ -63,6 +63,10 @@ public class User implements UserDetails {
         this.status = UserStatus.ACTIVE;
     }
 
+    public void changeRole(UserRole newRole) {
+        this.role = newRole;
+    }
+
     @Override
     public @Nullable String getPassword() {
         return passwordHash;

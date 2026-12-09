@@ -16,6 +16,8 @@ public interface ProductService {
 
     PageResponse<ProductResponseDto> findPublic(String category, String name, Pageable pageable);
 
+    PageResponse<ProductResponseDto> findAdmin(String category, String search, Boolean active, Pageable pageable);
+
     ProductResponseDto editProduct(String productId, EditProductRequestDto request);
 
     void deleteProduct(String productId);

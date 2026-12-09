@@ -288,6 +288,17 @@ public class ProductServiceImpl implements ProductService {
         );
     }
 
+    @Override
+    @Transactional(readOnly = true)
+    public PageResponse<ProductResponseDto> findAdmin(String category, String search, Boolean active, Pageable pageable) {
+        validateSort(pageable);
+        String cleanCategory = category == null ? "" : category.trim();
+        String searchPattern = buildLikePattern(search);
+        return new PageResponse<>(
+                productRepository.findAdmin(cleanCategory, searchPattern, active, pageable).map(this::mapToResponse)
+        );
+    }
+
     private void validateSort(Pageable pageable) {
         pageable.getSort().forEach(order -> {
             if (!ALLOWED_SORT_FIELDS.contains(order.getProperty())) {

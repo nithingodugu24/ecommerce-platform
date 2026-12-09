@@ -25,6 +25,20 @@ public interface ProductRepository extends JpaRepository<Product, Long> {
             Pageable pageable
     );
 
+    @Query("""
+            select p from Product p
+            where (:active is null or p.active = :active)
+              and (:category = '' or lower(p.category) = lower(:category))
+              and (:searchPattern = '' or lower(p.name) like :searchPattern escape '\\'
+                   or lower(p.productId) like :searchPattern escape '\\')
+            """)
+    Page<Product> findAdmin(
+            @Param("category") String category,
+            @Param("searchPattern") String searchPattern,
+            @Param("active") Boolean active,
+            Pageable pageable
+    );
+
     Optional<Product> findByProductId(String productId);
 
     List<Product> findByProductIdIn(Set<String> productIds);
